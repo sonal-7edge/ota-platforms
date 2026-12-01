@@ -68,11 +68,12 @@ signing key digest: <64 hex characters>
 
 == 6. Check the device boots signed firmware and refuses anything else
 first boot (QEMU stops itself once the device reports its status)
-device reported: {"serial":"SEC-0001","version":"1.0.0","partition":"ota_0","state":"valid","secure_boot":"on","self_test":"pass","action":"none"}
+device reported: {"serial":"SEC-0001","version":"1.0.0","partition":"ota_0","state":"valid","secure_boot":"on","platform":"none","self_test":"pass","action":"none","last_event":"none",...}
 ok: serial = SEC-0001
 ok: version = 1.0.0
 ok: partition = ota_0
 ok: self_test = pass
+ok: platform = none
 ok: secure_boot = on
 test: unsigned firmware (from the plain qemu build)
 ok: unsigned image refused (...)
@@ -84,7 +85,7 @@ ok: tampered image refused (signature verification failed)
 JTAG is disabled by the bootloader when it turns on Secure Boot (ESP-IDF default)
 
 ...
-PASS: SEC-0001 provisioned. Boot it with: make run PROFILE=qemu-secure SERIAL=SEC-0001
+PASS: SEC-0001 provisioned. Boot it with: make run PROFILE=qemu-secure PLATFORM=none SERIAL=SEC-0001
 ```
 
 The text in brackets after "refused" is the bootloader's own message. A refusal only counts if that message is a signature failure.
@@ -127,4 +128,4 @@ Secure Boot is permanent on a real chip: once the digest is burned, the board on
 
 ## What comes next
 
-Factory steps 4 and 5 with the AWS IoT identity (approach A), then the first OTA update through AWS IoT Jobs, signed with this key.
+An OTA update signed with this key, and an unsigned one refused at install: `make ota-test PROFILE=qemu-secure` ([03 - End-to-end update test](03-update-test.md)).

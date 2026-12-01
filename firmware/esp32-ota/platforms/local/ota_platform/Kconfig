@@ -1,0 +1,11 @@
+menu "OTA local test platform"
+
+    config OTA_LOCAL_SERVER_URL
+        string "Test update server URL"
+        default "https://10.0.2.2:8070"
+        help
+            Base URL of release/local_server.py, without a trailing slash.
+            Inside QEMU, 10.0.2.2 is the machine running QEMU. Must match
+            the address in the server certificate (make local-cert).
+
+endmenu

@@ -1,0 +1,17 @@
+# Memfault platform. Added on top of a profile when PLATFORM=memfault.
+
+# The SDK will not build without a compile-time key, but the real key is
+# written into each device's NVS at the factory and replaces this one at
+# boot, so no key is compiled into the firmware or committed to git.
+CONFIG_MEMFAULT_PROJECT_KEY="set-at-factory"
+
+# Memfault captures crashes through ESP-IDF's coredump-to-flash hook and
+# stores them in the coredump partition (see partitions.csv).
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+
+# Our adapter supplies the device serial and versions (from NVS and the
+# app description) instead of the SDK's built-in defaults.
+CONFIG_MEMFAULT_DEFAULT_GET_DEVICE_INFO=n
+
+# The self-test and release checks make HTTPS requests from the main task.
+CONFIG_MAIN_TASK_STACK_SIZE=8192

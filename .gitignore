@@ -19,3 +19,6 @@ keys/
 # Python cache
 __pycache__/
 *.pyc
+
+# Local test server releases
+dist/

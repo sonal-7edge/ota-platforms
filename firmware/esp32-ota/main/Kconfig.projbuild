@@ -1,0 +1,19 @@
+menu "OTA reference app"
+
+    config OTA_APP_CHECK_INTERVAL_S
+        int "Seconds between update checks"
+        default 60
+        help
+            How often the device asks its OTA platform whether a release is
+            waiting, and sends its status. Short for the trial; a product
+            would check far less often.
+
+    config OTA_APP_FORCE_SELF_TEST_FAIL
+        bool "Make the self-test fail (test builds only)"
+        default n
+        help
+            Builds a firmware whose self-test always fails. Released as an
+            update, it must be rolled back by the device on its trial boot.
+            Used by the rollback test; never ship it.
+
+endmenu

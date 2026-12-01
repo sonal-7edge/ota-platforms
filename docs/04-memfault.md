@@ -1,0 +1,133 @@
+# 04 - Memfault
+
+How the Memfault trial (CNE-738) is set up: what the adapter does, how a device gets its project key, and how a release reaches the fleet.
+
+## How it fits together
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Adapter | `firmware/esp32-ota/platforms/memfault/` | Asks Memfault for the release URL, sends diagnostics, reports rollbacks and failed installs as trace events |
+| Shared update logic | `firmware/esp32-ota/components/ota_core/` | Downloads, verifies, trial boot, confirm or roll back (same as every platform) |
+| Project key | `keys/memfault.env`, written into NVS at the factory | Never compiled into the firmware or committed |
+| Release script | `release/memfault.sh` (via `make release`) | Uploads the firmware and symbols, deploys to a cohort |
+
+Memfault identifies a device by its **serial**, and a release by **hardware version**, **software type** and **software version**. In this project:
+
+| Field | Value | Set by |
+| --- | --- | --- |
+| Serial | e.g. `MF-0001` | The factory (NVS `factory/serial`) |
+| Hardware version | `esp32-devkitv1-qemu` | The factory (NVS `factory/hw_rev`) |
+| Software type | `esp32-ota` | The adapter (`SOFTWARE_TYPE`) and `release/memfault.sh` |
+| Software version | e.g. `1.0.1` | `version.txt`, or `VERSION=` for a release |
+
+The hardware version and software type in `release/memfault.sh` must match what the device reports, or Memfault will not offer the release to it.
+
+## Step 1. Create the Memfault project
+
+1. Sign up at https://app.memfault.com (the free plan covers up to 10 devices).
+2. Create a project for the ESP32 (platform: ESP-IDF).
+3. Copy the settings template and fill it in:
+
+```bash
+cp release/memfault.env.example keys/memfault.env
+```
+
+| Setting | Where to find it |
+| --- | --- |
+| `MEMFAULT_PROJECT_KEY` | Project → Settings → General → Project Key |
+| `MEMFAULT_ORG`, `MEMFAULT_PROJECT` | The slugs in the web app URL: `/organizations/<org>/projects/<project>/` |
+| `MEMFAULT_EMAIL` | Your login email |
+| `MEMFAULT_USER_API_KEY` | Your avatar → User API Key |
+
+`keys/` is git-ignored. Do not paste these values anywhere else.
+
+## Step 2. Rebuild the Docker image
+
+The image now includes the Memfault CLI:
+
+```bash
+make image
+```
+
+## Step 3. Provision a device
+
+```bash
+make factory PLATFORM=memfault SERIAL=MF-0001
+```
+
+Differences from the plain factory run:
+
+- Step 4 writes the project key into NVS next to the serial, and prints only its first four characters.
+- Step 6's self-test asks Memfault for the latest release, so it needs internet access from the container. It fails if the key is wrong or Memfault cannot be reached; the device is then set aside.
+- The record has `"platform": "memfault"`.
+
+Expected at step 6:
+
+```
+device reported: {"serial":"MF-0001","version":"1.0.0","partition":"ota_0","state":"valid","secure_boot":"off","platform":"memfault","self_test":"pass",...}
+ok: platform = memfault
+```
+
+The device then appears in Memfault under **Devices** with serial `MF-0001` and software version `1.0.0` within a minute or two.
+
+## Step 4. Run it
+
+```bash
+make run PLATFORM=memfault SERIAL=MF-0001
+```
+
+Every 60 seconds the device uploads its data and asks for a release. Leave it running for the next step.
+
+## Step 5. Publish a release
+
+In a second terminal:
+
+```bash
+make release PLATFORM=memfault VERSION=1.0.1
+```
+
+This builds 1.0.1 into `build/qemu-memfault-release-1.0.1/`, checks that the image really is 1.0.1, and then:
+
+1. uploads `esp32-ota.bin` as the OTA payload (`memfault upload-ota-payload`)
+2. uploads `esp32-ota.elf` so crashes from 1.0.1 can be decoded (`memfault upload-mcu-symbols`)
+3. deploys 1.0.1 to the `default` cohort (`memfault deploy-release`)
+
+Within a minute the running device logs `installing 1.0.1`, reboots, and prints:
+
+```
+OTA_STATUS {..."version":"1.0.1","partition":"ota_1","state":"valid",...,"action":"marked_valid","last_event":"updated",...}
+```
+
+### Staged rollout
+
+```bash
+make release PLATFORM=memfault VERSION=1.0.2 ROLLOUT=50     # half of the cohort, picked at random
+make release PLATFORM=memfault VERSION=1.0.2 COHORT=beta    # a different cohort (create it in the web app first)
+```
+
+### Test a rollback through Memfault
+
+```bash
+make release PLATFORM=memfault VERSION=1.0.2 BAD=1
+```
+
+`BAD=1` builds a firmware whose self-test always fails. The device installs it, fails its trial boot and goes back to 1.0.1. It then sends an `ota_rollback` trace event with the reason, visible on the device's page in Memfault, and does not install 1.0.2 again. To move on, publish 1.0.3.
+
+## Things to record for the comparison (CNE-757)
+
+| Question | How to find out |
+| --- | --- |
+| Time from `deploy-release` to the device starting the download | Timestamps in the device log against the CLI output |
+| How a stuck rollout is stopped | `deploy-release --deactivate` and the web app |
+| What Memfault shows for a rollback | The `ota_rollback` trace event and the device timeline |
+| Crash report quality | Add a deliberate crash in a test build and check the decoded backtrace |
+| Cost beyond 10 devices | Memfault pricing page, for 100, 1,000 and 10,000 devices |
+
+## Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| `self_test is 'fail'` with `Memfault not reachable (error -29674)` | No internet from the container, or DNS blocked |
+| `no Memfault project key in NVS` | The device was provisioned without `PLATFORM=memfault`; run `make new-device`, then provision again |
+| The device never offers the release | Hardware version or software type does not match; check the device page in Memfault |
+| `refused: 1.0.2 rolled back on this device before` | Expected after a bad release; publish a newer version |

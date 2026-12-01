@@ -1,0 +1,4 @@
+// Events this firmware sends to Memfault. Each shows up as an issue in the
+// Memfault web app, with the log text from the call site.
+MEMFAULT_TRACE_REASON_DEFINE(ota_rollback)
+MEMFAULT_TRACE_REASON_DEFINE(ota_install_failure)

@@ -1,0 +1,2 @@
+dependencies:
+  memfault/memfault-firmware-sdk: "^1.47.1"
