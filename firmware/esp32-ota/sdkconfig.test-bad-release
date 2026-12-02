@@ -1,0 +1,3 @@
+# Test-only release: the firmware's self-test always fails, so a device that
+# installs it must roll back on its trial boot. Used by: make release BAD=1
+CONFIG_OTA_APP_FORCE_SELF_TEST_FAIL=y

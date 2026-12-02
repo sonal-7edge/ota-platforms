@@ -5,29 +5,32 @@
 #   1. test the board                 (nothing to test on a simulated board)
 #   2. flash bootloader and factory firmware
 #   3. turn on secure boot            (qemu-secure profile: Secure Boot V2)
-#   4. give the device its identity   (serial number now; AWS certificate next)
-#   5. register in the fleet          (with the AWS identity, next)
+#   4. give the device its identity   (serial number, plus the platform's key)
+#   5. register in the fleet          (Memfault: the device registers itself on first contact)
 #   6. check the device boots signed firmware and refuses unsigned or tampered firmware
 #   7. lock the debug port
 #   8. write the manufacturing record
 #
 # A simulated device is two files in devices/<serial>/: flash.bin and efuse.bin.
 #
-# Usage (inside the container): bash factory/provision.sh <serial> [profile]
-#   profile: qemu (default, no Secure Boot) or qemu-secure
+# Usage (inside the container): bash factory/provision.sh <serial> [profile] [platform]
+#   profile:  qemu (default, no Secure Boot) or qemu-secure
+#   platform: none (default), local (test server) or memfault
 set -euo pipefail
 
-SERIAL="${1:?usage: provision.sh <serial> [profile]}"
+SERIAL="${1:?usage: provision.sh <serial> [profile] [platform]}"
 PROFILE="${2:-qemu}"
+PLATFORM="${3:-none}"
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT="$REPO/firmware/esp32-ota"
 PARTITIONS="$PROJECT/partitions.csv"
-BUILD="$REPO/build/$PROFILE"
+if [[ "$PLATFORM" == none ]]; then BUILD="$REPO/build/$PROFILE"; else BUILD="$REPO/build/$PROFILE-$PLATFORM"; fi
 PLAIN_BUILD="$REPO/build/qemu"
 DEVICE="$REPO/devices/$SERIAL"
 RECORDS="$REPO/factory/records"
 SIGNING_KEY="$REPO/keys/dev_secure_boot_signing_key.pem"
+PLATFORM_ENV="$REPO/keys/$PLATFORM.env"
 TOOLS="python3 $REPO/factory/factory_tools.py"
 BOOT_TIMEOUT_S=90
 REFUSE_TIMEOUT_S=40
@@ -40,6 +43,19 @@ esac
 
 step() { echo; echo "== $*"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# Platform settings come from a git-ignored file. Secrets are never printed.
+case "$PLATFORM" in
+    none|local) ;;
+    memfault)
+        [[ -f "$PLATFORM_ENV" ]] || fail "no $PLATFORM_ENV; copy release/memfault.env.example there and fill it in"
+        # shellcheck disable=SC1090
+        source "$PLATFORM_ENV"
+        [[ "${MEMFAULT_PROJECT_KEY:-}" =~ ^[A-Za-z0-9]{16,63}$ ]] \
+            || fail "MEMFAULT_PROJECT_KEY in $PLATFORM_ENV is missing or not a project key"
+        ;;
+    *) fail "unknown platform '$PLATFORM' (use none, local or memfault)" ;;
+esac
 
 # Boots a flash/eFuse pair in QEMU with the same arguments as 'idf.py qemu',
 # writing the serial output to a log. Stops as soon as an OTA_STATUS line
@@ -67,7 +83,7 @@ boot_device() { # <flash.bin> <efuse.bin> <log> <timeout_s>
 
 # The serial goes into NVS as a string of at most 31 characters.
 [[ "$SERIAL" =~ ^[A-Z0-9-]{3,31}$ ]] || fail "serial must be 3-31 characters of A-Z, 0-9 or '-'"
-[[ -f "$BUILD/flash_args" ]] || fail "no build in $BUILD, run: make build PROFILE=$PROFILE"
+[[ -f "$BUILD/flash_args" ]] || fail "no build in $BUILD, run: make build PROFILE=$PROFILE PLATFORM=$PLATFORM"
 [[ -e "$DEVICE" ]] && fail "device $SERIAL already exists; run 'make new-device SERIAL=$SERIAL' to start again"
 if (( SECURE )); then
     [[ -f "$SIGNING_KEY" ]] || fail "no signing key at $SIGNING_KEY, run: make keys"
@@ -82,7 +98,7 @@ mkdir -p "$DEVICE" "$RECORDS"
 step "1. Test the board"
 echo "SKIP: simulated board, no hardware to test"
 
-step "2. Flash bootloader and factory firmware ($VERSION, profile $PROFILE)"
+step "2. Flash bootloader and factory firmware ($VERSION, profile $PROFILE, platform $PLATFORM)"
 # The same images 'idf.py flash' writes: bootloader, partition table, otadata
 # and the firmware in ota_0, merged into one 4 MB flash file. In the secure
 # profile the bootloader and firmware are signed during the build.
@@ -111,14 +127,26 @@ hw_rev,data,string,esp32-devkitv1-qemu
 mfg_date,data,string,$(date -u +%Y-%m-%d)
 station,data,string,docker-sim
 EOF
+# The platform's key goes into the same protected namespace, so it is never
+# compiled into the firmware: one firmware image serves every project.
+if [[ "$PLATFORM" == memfault ]]; then
+    echo "mflt_key,data,string,$MEMFAULT_PROJECT_KEY" >> "$DEVICE/identity.csv"
+fi
 python3 "$IDF_PATH/components/nvs_flash/nvs_partition_generator/nvs_partition_gen.py" \
     generate --outdir "$DEVICE" "$DEVICE/identity.csv" nvs.bin "$NVS_SIZE"
 # Write the identity into the device's nvs partition, as a station would over USB.
 dd if="$DEVICE/nvs.bin" of="$DEVICE/flash.bin" bs=4096 seek=$((NVS_OFFSET / 4096)) conv=notrunc status=none
-echo "identity written at $NVS_OFFSET: serial $SERIAL (AWS IoT certificate added in a later step)"
+echo "identity written at $NVS_OFFSET: serial $SERIAL"
+[[ "$PLATFORM" == memfault ]] && echo "Memfault project key written (${MEMFAULT_PROJECT_KEY:0:4}..., not shown)"
+# The CSV holds the key in plain text; the device's copy is in flash.bin.
+rm -f "$DEVICE/identity.csv" "$DEVICE/nvs.bin"
 
 step "5. Register in the fleet"
-echo "SKIP: needs the AWS IoT identity (approach A), added in a later step"
+case "$PLATFORM" in
+    memfault) echo "Memfault creates the device the first time it reports with this serial (checked in step 6)" ;;
+    local)    echo "SKIP: the local test server serves every device, nothing to register" ;;
+    *)        echo "SKIP: no platform; use PLATFORM=memfault (AWS IoT comes later)" ;;
+esac
 
 step "6. Check the device boots signed firmware and refuses anything else"
 echo "first boot (QEMU stops itself once the device reports its status)"
@@ -136,6 +164,7 @@ check serial "$SERIAL"
 check version "$VERSION"
 check partition ota_0
 check self_test pass
+check platform "$PLATFORM"
 
 UNSIGNED_RESULT=not_run
 TAMPERED_RESULT=not_run
@@ -184,6 +213,7 @@ $TOOLS record "$RECORDS/$SERIAL.json" \
     provisioned_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     station=docker-sim \
     profile="$PROFILE" \
+    platform="$PLATFORM" \
     firmware_version="$VERSION" \
     idf_version="$(idf.py --version 2>/dev/null | tr -d '\n')" \
     bootloader_sha256="$(sha "$BUILD/bootloader/bootloader.bin")" \
@@ -198,4 +228,4 @@ $TOOLS record "$RECORDS/$SERIAL.json" \
 echo "record: $RECORDS/$SERIAL.json"
 
 echo
-echo "PASS: $SERIAL provisioned. Boot it with: make run PROFILE=$PROFILE SERIAL=$SERIAL"
+echo "PASS: $SERIAL provisioned. Boot it with: make run PROFILE=$PROFILE PLATFORM=$PLATFORM SERIAL=$SERIAL"

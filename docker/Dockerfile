@@ -8,8 +8,15 @@ FROM espressif/idf:${IDF_VERSION}
 
 # Small extras used by the factory scripts.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends jq xxd \
+    && apt-get install -y --no-install-recommends jq xxd python3-venv \
     && rm -rf /var/lib/apt/lists/*
+
+# Memfault CLI, for publishing releases (release/memfault.sh). It gets its own
+# Python environment so its packages cannot clash with ESP-IDF's.
+ARG MEMFAULT_CLI_VERSION=1.12.1
+RUN python3 -m venv /opt/memfault-cli \
+    && /opt/memfault-cli/bin/pip install --no-cache-dir "memfault-cli==${MEMFAULT_CLI_VERSION}" \
+    && ln -s /opt/memfault-cli/bin/memfault /usr/local/bin/memfault
 
 # The component manager caches into $IDF_TOOLS_PATH/root_managed_components
 # (/opt/esp, owned by root). The Makefile runs as the host user, so make it

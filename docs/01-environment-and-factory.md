@@ -58,32 +58,33 @@ If it fails: delete `build/qemu` and build again, so no settings are left over f
 make factory SERIAL=SIM-0001
 ```
 
-`factory/provision.sh` follows the factory flow from doc 001. Steps that need Secure Boot or the AWS identity print `SKIP` for now.
+`factory/provision.sh` follows the factory flow from doc 001. Steps that need Secure Boot or a fleet platform print `SKIP` in this run (the plain profile, `PLATFORM=none`).
 
 ```
 == 1. Test the board
 SKIP: simulated board, no hardware to test
 
-== 2. Flash bootloader and factory firmware (1.0.0)
+== 2. Flash bootloader and factory firmware (1.0.0, profile qemu, platform none)
 flash image: /project/devices/SIM-0001/flash.bin
 
-== 3. Turn on secure boot and flash encryption
-SKIP: blank eFuses (chip revision 3); Secure Boot V2 is the next step
+== 3. Turn on secure boot
+SKIP: plain profile, blank eFuses (chip revision 3). Use PROFILE=qemu-secure for Secure Boot V2
 
 == 4. Give the device its identity
 Created NVS binary: ===> /project/devices/SIM-0001/nvs.bin
-identity written at 0x11000: serial SIM-0001 (AWS IoT certificate added in a later step)
+identity written at 0x11000: serial SIM-0001
 
 == 5. Register in the fleet
-SKIP: needs the AWS IoT identity (approach A), added in a later step
+SKIP: no platform; use PLATFORM=memfault (AWS IoT comes later)
 
 == 6. Check the device boots signed firmware and refuses anything else
 first boot (QEMU stops itself once the device reports its status)
-device reported: {"serial":"SIM-0001","version":"1.0.0","partition":"ota_0","state":"valid","secure_boot":"off","self_test":"pass","action":"none"}
+device reported: {"serial":"SIM-0001","version":"1.0.0","partition":"ota_0","state":"valid","secure_boot":"off","platform":"none","self_test":"pass","action":"none","last_event":"none","event_from":"","event_to":"","event_reason":""}
 ok: serial = SIM-0001
 ok: version = 1.0.0
 ok: partition = ota_0
 ok: self_test = pass
+ok: platform = none
 
 == 7. Lock the debug port
 SKIP: plain profile; on the real board this is the JTAG-disable eFuse
@@ -91,7 +92,7 @@ SKIP: plain profile; on the real board this is the JTAG-disable eFuse
 == 8. Write the manufacturing record
 record: /project/factory/records/SIM-0001.json
 
-PASS: SIM-0001 provisioned. Boot it with: make run SERIAL=SIM-0001
+PASS: SIM-0001 provisioned. Boot it with: make run PROFILE=qemu PLATFORM=none SERIAL=SIM-0001
 ```
 
 A factory image is not on trial, so it reports `state` `valid` and `action` `none`. The trial-and-rollback path only applies to an image installed by an OTA update.
@@ -120,15 +121,15 @@ make run SERIAL=SIM-0001
 This runs `idf.py qemu monitor` with the device's own flash and eFuse files. Look for:
 
 ```
-I (...) ota_app: firmware 1.0.0, running from ota_0 at 0x020000, OTA state valid, secure boot off
+I (...) ota_core: firmware 1.0.0 in ota_0, state valid, secure boot off, last update event none
 I (...) ethernet_connect: Ethernet Link Up
 I (...) ethernet_connect: Waiting for IP(s).
 I (...) ethernet_connect: Got IPv4 event: Interface "example_netif_eth" address: 10.0.2.15
 I (...) example_common: Connected to example_netif_eth
 I (...) example_common: - IPv4 address: 10.0.2.15,
-I (...) ota_app: self-test passed (identity ok, network ok)
+I (...) ota_app: self-test passed (identity ok, network ok, platform none ok)
 OTA_STATUS {"serial":"SIM-0001","version":"1.0.0","partition":"ota_0",...}
-I (...) ota_app: heartbeat serial=SIM-0001 uptime_s=30 free_heap=...
+I (...) ota_app: heartbeat serial=SIM-0001 version=1.0.0 uptime_s=3 free_heap=...
 ```
 
 `10.0.2.15` is the address QEMU's built-in network gives the device, so it can reach the internet through your machine. Press `Ctrl-]` to exit.
@@ -136,5 +137,6 @@ I (...) ota_app: heartbeat serial=SIM-0001 uptime_s=30 free_heap=...
 ## What comes next
 
 1. **Secure Boot V2 and signed images:** see [02 - Secure Boot V2 and signed images](02-secure-boot.md).
-2. **AWS IoT identity (approach A):** factory steps 4 and 5 create the thing, certificate and policy and write the certificate into NVS.
-3. **First OTA update through AWS IoT Jobs:** build 1.0.1, upload it to S3, create a job, and watch the trial boot and confirmation.
+2. **The whole update cycle without an account:** see [03 - End-to-end update test](03-update-test.md).
+3. **Memfault:** see [04 - Memfault](04-memfault.md).
+4. **Mender, then AWS IoT** (identity approach A, OTA through AWS IoT Jobs).

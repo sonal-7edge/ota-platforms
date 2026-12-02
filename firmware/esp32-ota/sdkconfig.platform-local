@@ -1,0 +1,4 @@
+# Local test platform. Added on top of a profile when PLATFORM=local.
+
+# Check the test server often, so an update test takes seconds, not minutes.
+CONFIG_OTA_APP_CHECK_INTERVAL_S=10

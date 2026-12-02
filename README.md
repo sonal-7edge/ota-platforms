@@ -1,6 +1,8 @@
 # ota-platforms
 
-Reference implementation of safe over-the-air (OTA) updates for ESP32 devices, built for the  OTA and fleet management OKR. It runs on a simulated ESP32 in QEMU first, then on an ESP32 DevKit V1.
+Reference implementation of safe over-the-air (OTA) updates for ESP32 devices, built for the OTA and fleet management OKR. It runs on a simulated ESP32 in QEMU first, then on an ESP32 DevKit V1.
+
+One firmware is used for every platform under test. The shared update logic (download, verification, trial boot, confirm or roll back) is in `ota_core`; each fleet platform is a small adapter chosen at build time with `PLATFORM=...`.
 
 Background and decisions are in the team documentation folder:
 
@@ -12,11 +14,13 @@ Background and decisions are in the team documentation folder:
 | Step | Status |
 | --- | --- |
 | Docker environment with ESP-IDF v6.0.3 and QEMU | Done |
-| Firmware 1.0.0: two OTA slots, rollback enabled, self-test, status line | Done |
+| Firmware: two OTA slots, rollback, self-test, status line, `ota_core` + platform adapters | Done |
 | Simulated factory: flash image, eFuses, identity, first-boot check, manufacturing record | Done |
-| Secure Boot V2 and signed images, with unsigned and tampered images refused at the factory | Ready to test (`qemu-secure` profile) |
-| AWS IoT identity at the factory (approach A) and OTA through AWS IoT Jobs | Next |
-| Node.js fleet simulator | Later |
+| Secure Boot V2 and signed images, with unsigned and tampered images refused at the factory | Done |
+| End-to-end update test without a cloud account (`make ota-test`): update, rollback, no reinstall of a rolled-back version, unsigned release refused | Done |
+| Memfault (CNE-738): adapter, project key from the factory, release script | Builds and boots; needs a Memfault project to test against |
+| Mender (CNE-739) | Next |
+| AWS IoT Jobs and Device Shadow (CNE-740) | Later |
 
 ## Requirements
 
@@ -47,25 +51,55 @@ make run PROFILE=qemu-secure SERIAL=SEC-0001
 
 Details and expected output: [docs/02-secure-boot.md](docs/02-secure-boot.md).
 
-## Build profiles
+### Test the whole update cycle, no account needed
+
+```bash
+make local-cert                    # once: certificate for the local test server
+make ota-test                      # update 1.0.0 -> 1.0.1, bad 1.0.2 rolls back
+make ota-test PROFILE=qemu-secure  # the same, plus an unsigned 1.0.3 is refused
+```
+
+Details: [docs/03-update-test.md](docs/03-update-test.md).
+
+### With Memfault
+
+```bash
+cp release/memfault.env.example keys/memfault.env   # then fill it in
+make factory PLATFORM=memfault SERIAL=MF-0001
+make run PLATFORM=memfault SERIAL=MF-0001
+make release PLATFORM=memfault VERSION=1.0.1 ROLLOUT=50
+```
+
+Details: [docs/04-memfault.md](docs/04-memfault.md).
+
+## Profiles and platforms
+
+`PROFILE` picks the security setup, `PLATFORM` the fleet platform. Use the same pair for `build`, `factory`, `run` and `release`. Each pair builds into its own folder: `build/<profile>` for `PLATFORM=none`, otherwise `build/<profile>-<platform>`.
 
 | Profile | Files | What it builds |
 | --- | --- | --- |
 | `qemu` (default) | `sdkconfig.defaults` + `sdkconfig.qemu` | Unsigned firmware for QEMU, no Secure Boot |
-| `qemu-secure` | `sdkconfig.defaults` + `sdkconfig.qemu-secure` | Signed bootloader and firmware for QEMU, Secure Boot V2 turned on at first boot |
+| `qemu-secure` | `sdkconfig.defaults` + `sdkconfig.qemu-secure` | Signed bootloader and firmware, Secure Boot V2 turned on at first boot |
 
-Pass the profile to any target with `PROFILE=...`. Each profile builds into its own `build/<profile>/` folder.
+| Platform | Adapter | What it is |
+| --- | --- | --- |
+| `none` (default) | `platforms/none` | No cloud: boots, self-tests and reports its status |
+| `local` | `platforms/local` | A test update server on your machine (`release/local_server.py`) |
+| `memfault` | `platforms/memfault` | Memfault releases, cohorts and staged rollouts, plus crash reports |
 
 ## Make targets
 
 | Command | What it does |
 | --- | --- |
 | `make image` | Builds the Docker image from `docker/Dockerfile` |
-| `make shell` | Opens a shell in the container, with `idf.py`, `esptool` and QEMU on the path |
+| `make shell` | Opens a shell in the container, with `idf.py`, `esptool`, QEMU and the Memfault CLI on the path |
 | `make keys` | Creates the development Secure Boot signing key in `keys/`; never overwrites an existing key |
-| `make build` | Builds the firmware for the chosen profile into `build/<profile>/` |
-| `make factory SERIAL=<serial>` | Builds if needed, then provisions a new simulated device in `devices/<serial>/` |
-| `make run SERIAL=<serial>` | Boots that device in QEMU with its own flash and eFuse files; use the same `PROFILE` it was provisioned with |
+| `make local-cert` | Creates the local test server's certificate in `keys/`; never overwrites it |
+| `make build` | Builds the firmware for the chosen profile and platform |
+| `make factory SERIAL=<serial>` | Builds, then provisions a new simulated device in `devices/<serial>/` |
+| `make run SERIAL=<serial>` | Boots that device in QEMU; with `PLATFORM=local` the test server runs alongside |
+| `make release VERSION=<v>` | Builds that version and publishes it to the platform. `BAD=1` builds a firmware whose self-test always fails; `ROLLOUT` and `COHORT` control a Memfault rollout; `PUBLISH=0` only builds |
+| `make ota-test` | Builds what it needs and runs the end-to-end update test |
 | `make new-device SERIAL=<serial>` | Deletes a simulated device and its record, so the serial can be provisioned again |
 | `make clean` | Deletes the build output |
 
@@ -74,13 +108,30 @@ Pass the profile to any target with `PROFILE=...`. Each profile builds into its 
 | Path | Contents |
 | --- | --- |
 | `docker/` | Dockerfile for the build environment |
-| `firmware/esp32-ota/` | ESP-IDF project: `partitions.csv`, `sdkconfig.defaults`, `sdkconfig.qemu`, `sdkconfig.qemu-secure`, `version.txt`, `main/` |
-| `keys/` | Development signing key (git-ignored; keep a backup outside the repository) |
-| `factory/` | `provision.sh` (the simulated factory station) and `factory_tools.py` |
-| `devices/` | Simulated devices, one folder per serial (git-ignored) |
-| `factory/records/` | Manufacturing records, one JSON file per device (git-ignored) |
+| `firmware/esp32-ota/` | ESP-IDF project: `partitions.csv`, sdkconfig files, `version.txt` |
+| `firmware/esp32-ota/main/` | The app: boot sequence, self-test, status line, update loop |
+| `firmware/esp32-ota/components/ota_core/` | Shared update logic and the platform interface (`ota_platform.h`) |
+| `firmware/esp32-ota/platforms/<name>/` | One adapter per platform |
+| `factory/` | `provision.sh` (the simulated factory station), `ota_cycle_test.sh`, `factory_tools.py` |
+| `release/` | Release scripts per platform, the local test server, settings templates |
+| `keys/` | Signing key, test certificate and platform settings (git-ignored; keep a backup of the signing key) |
+| `devices/`, `factory/records/`, `dist/` | Simulated devices, manufacturing records, local releases (all git-ignored) |
 | `docs/` | Setup notes and test results |
 
 ## A simulated device
 
 Each device is two files: `devices/<serial>/flash.bin` (its 4 MB flash) and `devices/<serial>/efuse.bin` (its one-time eFuse bits). Changes the device makes to its flash, such as an OTA update, stay in those files between runs. Deleting the folder gives a brand-new device, so settings that are permanent on a real chip, such as Secure Boot, can be tried here first.
+
+## Flash layout
+
+| Partition | Offset | Size | Use |
+| --- | --- | --- | --- |
+| `nvs` | 0x11000 | 24 KB | Factory identity, platform key, update bookkeeping |
+| `otadata` | 0x17000 | 8 KB | Which slot boots, and whether it is on trial |
+| `phy_init` | 0x19000 | 4 KB | Radio calibration |
+| `nvs_keys` | 0x1A000 | 4 KB | Reserved for NVS encryption |
+| `ota_0`, `ota_1` | 0x20000, 0x1C0000 | 1.6 MB each | The two firmware slots |
+| `coredump` | 0x360000 | 384 KB | Last crash dump (Memfault needs about 330 KB) |
+| `storage` | 0x3C0000 | 256 KB | Application files |
+
+The coredump partition was 128 KB until the Memfault integration showed it needs about 330 KB. Devices provisioned with the old layout must be provisioned again (`make new-device`, then `make factory`).
