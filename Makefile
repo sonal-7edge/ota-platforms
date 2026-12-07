@@ -9,6 +9,8 @@
 #   make run SERIAL=SIM-0001      boot that device in QEMU (Ctrl-] to exit)
 #   make release VERSION=1.0.1    build a release image (and publish it, for a platform)
 #   make ota-test                 end-to-end update, rollback (and signature) test, no cloud
+#   make ota-failure-test         interrupted downloads and power cuts during an install
+#   make ota-soak CYCLES=50       repeated update cycles on several devices, with a report
 #   make local-cert               create the local test server's certificate (once)
 #   make new-device SERIAL=...    delete a simulated device so it can be provisioned again
 #   make clean                    delete build output
@@ -66,7 +68,7 @@ DOCKER_RUN := docker run --rm $(TTY) \
               -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
               $(IMAGE)
 
-.PHONY: image shell keys local-cert check-inputs build factory run release ota-test new-device clean
+.PHONY: image shell keys local-cert check-inputs build factory run release ota-test test-builds ota-failure-test ota-soak new-device clean
 
 image:
 	docker build --build-arg IDF_VERSION=$(IDF_VERSION) -t $(IMAGE) docker
@@ -170,6 +172,31 @@ ifeq ($(PROFILE),qemu-secure)
 	$(MAKE) release PROFILE=qemu PLATFORM=local PUBLISH=0 VERSION=1.0.3
 endif
 	$(DOCKER_RUN) bash factory/ota_cycle_test.sh $(PROFILE)
+
+# Builds the factory firmware and one release; every other version the tests
+# need is made from that release by changing its version (and signing it).
+test-builds:
+	$(MAKE) build PLATFORM=local
+	$(MAKE) release PLATFORM=local PUBLISH=0 VERSION=1.0.1
+ifeq ($(PROFILE),qemu-secure)
+	$(MAKE) build PROFILE=qemu PLATFORM=none
+endif
+
+ota-failure-test: test-builds
+	$(DOCKER_RUN) bash factory/ota_failure_test.sh $(PROFILE)
+
+# DEVICES simulated devices, CYCLES releases. BAD_EVERY=n makes every nth
+# release a bad one (must roll back); DROP_EVERY=n drops the first download
+# of every nth cycle (must retry). Results in devices/soak-<profile>/.
+DEVICES    ?= 3
+CYCLES     ?= 10
+BAD_EVERY  ?= 0
+DROP_EVERY ?= 0
+ota-soak: test-builds
+ifneq ($(BAD_EVERY),0)
+	$(MAKE) release PLATFORM=local PUBLISH=0 VERSION=1.0.2 BAD=1
+endif
+	$(DOCKER_RUN) bash factory/ota_soak_test.sh $(PROFILE) $(DEVICES) $(CYCLES) $(BAD_EVERY) $(DROP_EVERY)
 
 new-device:
 	rm -rf devices/$(SERIAL) factory/records/$(SERIAL).json

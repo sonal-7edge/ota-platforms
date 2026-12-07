@@ -12,6 +12,11 @@ Commands:
                                          make a tampered copy of a signed app image: one bit
                                          flipped in its code, with the image checksum and
                                          SHA-256 recomputed so only the signature can catch it
+  restamp <in.bin> <version> <out.bin>   copy an unsigned app image with a different version
+                                         string, checksum and SHA-256 recomputed (used by the
+                                         soak test to publish many versions from one build;
+                                         sign the result for Secure Boot devices)
+  image-version <app.bin>                print the version stored in an app image
 """
 import binascii
 import csv
@@ -93,6 +98,56 @@ def cmd_tamper(unsigned_path, signed_path, out_path):
     print(f'flipped one bit at byte {position:#x}, checksum and SHA-256 recomputed, original signature kept')
 
 
+# esp_app_desc_t starts the first segment's data: 24-byte image header plus
+# 8-byte segment header. Its magic word comes first, the 32-byte version at 16.
+APP_DESC_OFFSET = 24 + 8
+APP_DESC_MAGIC = 0xABCD5432
+VERSION_OFFSET = APP_DESC_OFFSET + 16
+VERSION_LEN = 32
+
+
+def read_version(data):
+    magic = int.from_bytes(data[APP_DESC_OFFSET:APP_DESC_OFFSET + 4], 'little')
+    if magic != APP_DESC_MAGIC:
+        sys.exit('not an ESP-IDF app image (no app description)')
+    return data[VERSION_OFFSET:VERSION_OFFSET + VERSION_LEN].split(b'\0')[0].decode()
+
+
+def cmd_image_version(path):
+    with open(path, 'rb') as f:
+        print(read_version(f.read()))
+
+
+def cmd_restamp(in_path, version, out_path):
+    """Change the version string of an unsigned app image and fix the image
+    checksum and appended SHA-256, so the bootloader and ota_core accept it as
+    that version. The code is unchanged."""
+    from esptool.bin_image import LoadFirmwareImage  # available in the ESP-IDF environment
+
+    new = version.encode()
+    if not 0 < len(new) < VERSION_LEN:
+        sys.exit(f'version must be 1 to {VERSION_LEN - 1} bytes')
+    with open(in_path, 'rb') as f:
+        data = bytearray(f.read())
+    read_version(data)
+    image = LoadFirmwareImage('esp32', in_path)
+    if not image.append_digest or image.data_length is None:
+        sys.exit(f'{in_path} has no appended SHA-256')
+    if image.data_length + 32 != len(data):
+        sys.exit(f'{in_path} looks signed (data after the SHA-256); restamp the unsigned image, then sign it')
+
+    field = new + b'\0' * (VERSION_LEN - len(new))
+    old = data[VERSION_OFFSET:VERSION_OFFSET + VERSION_LEN]
+    # The checksum is the XOR of all segment data bytes, so XOR in each change.
+    checksum_pos = image.data_length - 1
+    for a, b in zip(old, field):
+        data[checksum_pos] ^= a ^ b
+    data[VERSION_OFFSET:VERSION_OFFSET + VERSION_LEN] = field
+    data[image.data_length:image.data_length + 32] = hashlib.sha256(data[:image.data_length]).digest()
+    with open(out_path, 'wb') as f:
+        f.write(data)
+
+
 def cmd_efuse(out_path):
     with open(out_path, 'wb') as f:
         f.write(ESP32_DEFAULT_EFUSE)
@@ -135,6 +190,10 @@ def main(argv):
         cmd_write_slot(*args)
     elif cmd == 'tamper' and len(args) == 3:
         cmd_tamper(*args)
+    elif cmd == 'restamp' and len(args) == 3:
+        cmd_restamp(*args)
+    elif cmd == 'image-version' and len(args) == 1:
+        cmd_image_version(*args)
     else:
         sys.exit(__doc__)
 

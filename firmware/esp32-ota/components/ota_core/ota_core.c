@@ -87,6 +87,8 @@ const char *ota_core_event_name(ota_event_t event)
     }
 }
 
+static bool rolled_back_before(const char *version);
+
 static const char *state_name(esp_ota_img_states_t state)
 {
     switch (state) {
@@ -158,12 +160,20 @@ esp_err_t ota_core_init(void)
     nvs_close(h);
 
     if (pend_to[0] != '\0' && strcmp(pend_to, s_status.version) != 0) {
-        /* The image we installed is not the one running: the bootloader went
-         * back to the previous firmware. Either the new firmware failed its
-         * self-test (and said why), or it crashed or reset before confirming. */
-        const char *reason = fail_rsn[0] ? fail_rsn : "new firmware did not confirm itself (crash or reset)";
-        ESP_LOGW(TAG, "update to %s was rolled back: %s", pend_to, reason);
-        save_event(OTA_EVENT_ROLLED_BACK, pend_from, pend_to, reason);
+        if (fail_rsn[0] != '\0' || rolled_back_before(pend_to)) {
+            /* The new firmware ran on trial and the bootloader went back to
+             * this one: it failed its self-test (and said why), or it crashed
+             * or reset before confirming. Its slot is now marked invalid. */
+            const char *reason = fail_rsn[0] ? fail_rsn : "new firmware did not confirm itself (crash or reset)";
+            ESP_LOGW(TAG, "update to %s was rolled back: %s", pend_to, reason);
+            save_event(OTA_EVENT_ROLLED_BACK, pend_from, pend_to, reason);
+        } else {
+            /* Power was lost (or the device reset) between recording the
+             * install and switching the boot slot: the new firmware never
+             * ran. Nothing is wrong with it, so it will be installed again. */
+            ESP_LOGW(TAG, "install of %s was interrupted before the switch; it will be retried", pend_to);
+            save_event(OTA_EVENT_INSTALL_FAILED, pend_from, pend_to, "install interrupted before the switch (power loss or reset)");
+        }
         clear_pending();
     } else if (pend_to[0] != '\0' && !s_trial_boot) {
         /* Running the new image, already confirmed (e.g. a reboot right after confirming). */
@@ -334,6 +344,8 @@ esp_err_t ota_core_install(const ota_core_install_t *req, char *reason, size_t r
         return install_failed(reason, reason_len, incoming.version, "download interrupted: %s",
                               esp_err_to_name(err != ESP_OK ? err : ESP_ERR_INVALID_SIZE));
     }
+
+    ESP_LOGI(TAG, "download complete, verifying %s and switching the boot slot", incoming.version);
 
     /* Record the attempt before switching, so a rollback after the reboot is
      * recognised even if power is lost right after the switch. */

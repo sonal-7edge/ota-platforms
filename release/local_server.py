@@ -5,9 +5,17 @@ Serves dist/local/ (latest.txt and firmware.bin, written by release/local.sh)
 over HTTPS with the certificate from 'make local-cert'. Supports HTTP Range
 requests, because ota_core downloads firmware in 16 KB ranges.
 
+Fault injection, for failure tests: if dist/local/faults.json exists, e.g.
+  {"drop_at": 0.5, "times": 1}
+the next "times" firmware requests starting at or past that fraction of the
+image are answered by closing the connection with no response, as if the
+network dropped mid-download. "times" counts down and the file is removed
+when it reaches 0.
+
 Usage: python3 release/local_server.py [port]   (default 8070)
 """
 import http.server
+import json
 import os
 import re
 import ssl
@@ -18,6 +26,25 @@ ROOT = os.path.join(REPO, 'dist', 'local')
 CERT = os.path.join(REPO, 'keys', 'local_ota_server.crt')
 KEY = os.path.join(REPO, 'keys', 'local_ota_server.key')
 FILES = {'/latest.txt': 'text/plain', '/firmware.bin': 'application/octet-stream'}
+FAULTS = os.path.join(ROOT, 'faults.json')
+
+
+def drop_this_request(start, size):
+    """True if faults.json says to cut this firmware request (and counts it)."""
+    try:
+        with open(FAULTS) as f:
+            fault = json.load(f)
+    except (FileNotFoundError, ValueError):
+        return False
+    if start < float(fault.get('drop_at', 0)) * size:
+        return False
+    times = int(fault.get('times', 1)) - 1
+    if times <= 0:
+        os.remove(FAULTS)
+    else:
+        with open(FAULTS, 'w') as f:
+            json.dump({**fault, 'times': times}, f)
+    return True
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -43,6 +70,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_header('Content-Length', '0')
                 return self.end_headers()
             status = 206
+
+        if self.path == '/firmware.bin' and drop_this_request(start, len(data)):
+            sys.stderr.write(f'[update server] fault: dropping connection at byte {start}\n')
+            self.close_connection = True
+            self.connection.close()
+            return
 
         body = data[start:end + 1]
         self.send_response(status)
