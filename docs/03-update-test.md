@@ -51,3 +51,5 @@ make release PLATFORM=local VERSION=1.0.2 BAD=1    # then watch it roll back
 It proves the device side: the slot switching, the trial boot, the rollback on a failed self-test, the record of what happened across reboots, refusing a version that already failed, and, with Secure Boot, refusing an unsigned image at install time.
 
 It does not test a platform: how releases are targeted, rolled out in stages, or stopped. That is what the Memfault, Mender and AWS trials are for.
+
+Dropped downloads, power cuts and repeated cycles on several devices are covered by the next tests: [05 - Failure and soak tests](05-failure-and-soak-tests.md).

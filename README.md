@@ -18,6 +18,8 @@ Background and decisions are in the team documentation folder:
 | Simulated factory: flash image, eFuses, identity, first-boot check, manufacturing record | Done |
 | Secure Boot V2 and signed images, with unsigned and tampered images refused at the factory | Done |
 | End-to-end update test without a cloud account (`make ota-test`): update, rollback, no reinstall of a rolled-back version, unsigned release refused | Done |
+| Failure tests (`make ota-failure-test`): dropped downloads and power cuts at five moments of an install, no device left unusable | Done (simulated; real-board repeat pending) |
+| Soak test (`make ota-soak`): repeated update cycles on several devices, results CSV and summary | Script done; 50+ cycle run next |
 | Memfault (CNE-738): adapter, project key from the factory, release script | Builds and boots; needs a Memfault project to test against |
 | Mender (CNE-739) | Next |
 | AWS IoT Jobs and Device Shadow (CNE-740) | Later |
@@ -61,6 +63,15 @@ make ota-test PROFILE=qemu-secure  # the same, plus an unsigned 1.0.3 is refused
 
 Details: [docs/03-update-test.md](docs/03-update-test.md).
 
+### Failure and soak tests
+
+```bash
+make ota-failure-test              # dropped downloads, power cuts during an install
+make ota-soak DEVICES=3 CYCLES=50  # repeated updates on several devices, with a report
+```
+
+Details and results: [docs/05-failure-and-soak-tests.md](docs/05-failure-and-soak-tests.md).
+
 ### With Memfault
 
 ```bash
@@ -87,6 +98,8 @@ Details: [docs/04-memfault.md](docs/04-memfault.md).
 | `local` | `platforms/local` | A test update server on your machine (`release/local_server.py`) |
 | `memfault` | `platforms/memfault` | Memfault releases, cohorts and staged rollouts, plus crash reports |
 
+What an adapter must implement, what the device reports and how each platform maps to it: [docs/06-device-interface.md](docs/06-device-interface.md).
+
 ## Make targets
 
 | Command | What it does |
@@ -100,6 +113,8 @@ Details: [docs/04-memfault.md](docs/04-memfault.md).
 | `make run SERIAL=<serial>` | Boots that device in QEMU; with `PLATFORM=local` the test server runs alongside |
 | `make release VERSION=<v>` | Builds that version and publishes it to the platform. `BAD=1` builds a firmware whose self-test always fails; `ROLLOUT` and `COHORT` control a Memfault rollout; `PUBLISH=0` only builds |
 | `make ota-test` | Builds what it needs and runs the end-to-end update test |
+| `make ota-failure-test` | Interrupted downloads and power cuts during an install, on one device |
+| `make ota-soak` | `DEVICES` devices, `CYCLES` releases; `BAD_EVERY` and `DROP_EVERY` mix in bad releases and dropped downloads. Results in `devices/soak-<profile>/` |
 | `make new-device SERIAL=<serial>` | Deletes a simulated device and its record, so the serial can be provisioned again |
 | `make clean` | Deletes the build output |
 
@@ -112,7 +127,7 @@ Details: [docs/04-memfault.md](docs/04-memfault.md).
 | `firmware/esp32-ota/main/` | The app: boot sequence, self-test, status line, update loop |
 | `firmware/esp32-ota/components/ota_core/` | Shared update logic and the platform interface (`ota_platform.h`) |
 | `firmware/esp32-ota/platforms/<name>/` | One adapter per platform |
-| `factory/` | `provision.sh` (the simulated factory station), `ota_cycle_test.sh`, `factory_tools.py` |
+| `factory/` | `provision.sh` (the simulated factory station), the test scripts (`ota_cycle_test.sh`, `ota_failure_test.sh`, `ota_soak_test.sh`, shared `lib_ota_test.sh`) and `factory_tools.py` |
 | `release/` | Release scripts per platform, the local test server, settings templates |
 | `keys/` | Signing key, test certificate and platform settings (git-ignored; keep a backup of the signing key) |
 | `devices/`, `factory/records/`, `dist/` | Simulated devices, manufacturing records, local releases (all git-ignored) |
