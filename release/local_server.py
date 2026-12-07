@@ -91,13 +91,38 @@ class Handler(http.server.BaseHTTPRequestHandler):
         sys.stderr.write('[update server] ' + (fmt % args) + '\n')
 
 
+class TLSServer(http.server.ThreadingHTTPServer):
+    """HTTPS server that does each TLS handshake in that connection's own
+    thread, with a timeout. Wrapping the listening socket instead would run
+    every handshake inside accept(), so one client that connects and goes
+    silent (a device whose network froze) blocks every other device."""
+
+    daemon_threads = True
+
+    def __init__(self, address, handler, ctx):
+        super().__init__(address, handler)
+        self.ctx = ctx
+
+    def finish_request(self, request, client_address):
+        request.settimeout(CLIENT_TIMEOUT_S)
+        try:
+            request = self.ctx.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError) as e:
+            sys.stderr.write(f'[update server] TLS handshake failed: {e}\n')
+            return
+        super().finish_request(request, client_address)
+
+
+# A client silent this long is dropped, so a stuck one cannot hold a thread forever.
+CLIENT_TIMEOUT_S = 30
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8070
     os.makedirs(ROOT, exist_ok=True)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(CERT, KEY)
-    server = http.server.ThreadingHTTPServer(('0.0.0.0', port), Handler)
-    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+    server = TLSServer(('0.0.0.0', port), Handler, ctx)
     print(f'[update server] serving {ROOT} on https://0.0.0.0:{port}', flush=True)
     server.serve_forever()
 

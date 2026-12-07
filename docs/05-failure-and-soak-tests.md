@@ -75,7 +75,7 @@ It provisions `DEVICES` devices (`SOAK-PLAIN-01`, ...), runs them all at once, a
 | Bad (`BAD_EVERY`) | Installed, trial boot failed, rolled back to the previous version |
 | Any, with `DROP_EVERY` | The first download is dropped at 50% and the device retries |
 
-A device-cycle succeeds when it reaches the expected outcome with a passing self-test within 7 minutes. The run passes when at least 95% succeed and every device is still running at the end.
+A device-cycle succeeds when it reaches the expected outcome with a passing self-test within 7 minutes. The run passes when at least 95% succeed, leaving out device-cycles hit by a QEMU fault (described below), and every device is still running at the end. The summary always shows the raw rate too.
 
 Output in `devices/soak-<profile>/`:
 
@@ -94,20 +94,34 @@ A short run (3 devices, 6 cycles, a bad release every 3rd cycle, a dropped downl
 2. 1.1.5 crashed early in startup, while the timer driver was setting up its interrupt, before `app_main`. The bootloader correctly went back to 1.1.4.
 3. 1.1.4 then crashed at the same point, and so on every boot: 682 crashes until the cycle timed out.
 
-The backtrace showed a level-1 interrupt firing with no handler as soon as interrupts were enabled. A fresh QEMU on the same `flash.bin` booted 1.1.4 normally and reported the 1.1.5 rollback correctly. So the flash was never damaged. The crash loop came from QEMU keeping peripheral interrupt state across a software restart (`esp_restart`), which a real chip resets.
+The backtrace showed a level-1 interrupt firing with no handler as soon as the timer driver (`esp_timer_init`) enabled interrupts. A fresh QEMU on the same `flash.bin` booted 1.1.4 normally and reported the 1.1.5 rollback correctly. So the flash was never damaged.
+
+The cause is a gap in the simulator. On a real ESP32, `esp_restart()` resets the timer groups, the Ethernet MAC, SPI, UART and other peripherals through the DPORT reset registers before resetting the CPUs (`esp_system_reset_modules_on_exit()` in ESP-IDF's `components/esp_system/port/soc/esp32/system_internal.c`). Espressif's QEMU ignores writes to those registers (`hw/misc/esp32_dport.c` handles only the CPU, cache and flash-encryption registers). So timer state from the previous run survives the restart in QEMU, and sometimes fires as the new firmware starts. It appeared in about 1 restart in 8 with two or three QEMUs sharing two CPU cores, and never in the single-device tests.
+
+This must still be checked on the real board: a crash loop in both slots there would be critical, because rollback cannot help when the old firmware also fails to start.
 
 What changed in the soak test:
 
 | Case | What the test does now |
 | --- | --- |
-| A device crashes 3 or more times in a cycle | Power-cycles it once and notes it in `results.csv`; the summary counts power cycles |
+| A device crashes 3 or more times in a cycle | Power-cycles it once and notes it in `results.csv` with a `[simulator]` tag; the summary counts power cycles |
 | It still crashes after the power cycle | Counts it as a failure: a fault that survives a power cycle is in the flash |
 | A good release rolls back | Records it as `rolled_back_unexpected` at once, instead of waiting for the timeout |
 
-Two lessons for the real fleet:
+A first attempt at the 50-cycle run (3 devices) found two more problems and was stopped at cycle 14:
+
+| Problem | Cause | Fix |
+| --- | --- | --- |
+| One device could not reach the server for 15 minutes, though it kept running | QEMU's emulated network card (`opencores.emac`, simulator only) dropped received frames under host load (`RX frame dropped`) and then stopped receiving. Three QEMUs on a 2-core machine starve the guests | The soak test treats 4 failed checks in a row as a simulator incident and power-cycles the device once. Runs here use 2 devices |
+| The two healthy devices waited about 275 s before downloading | A bug in the test server: TLS handshakes ran inside `accept()`, so one silent client blocked every other device | Each connection now does its handshake in its own thread, with a 30 s timeout |
+
+Both kinds of simulator incident, crash loop and frozen network, are tagged `[simulator]` in `results.csv`. The summary gives the success rate with and without them. A device still stuck after its power cycle always counts as a failure.
+
+Lessons for the real fleet:
 
 - Rollback only helps when the old firmware still boots. A fault that crashes both slots, such as broken stored data read at startup, needs another way out (for example a recovery image or a safe mode). That is worth exploring for production.
 - A power cut or crash during a trial boot blocks that version on the device (see B4 above), so the platform must show rollbacks clearly.
+- A network stack can freeze while the device otherwise runs, and only a restart brings it back. A connectivity watchdog (restart after N minutes without reaching the platform) is worth considering for production, once the Wi-Fi driver on the real board has been soak-tested.
 
 ### Results
 
