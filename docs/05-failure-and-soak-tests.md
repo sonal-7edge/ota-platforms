@@ -125,4 +125,24 @@ Lessons for the real fleet:
 
 ### Results
 
-RESULT_SOAK
+50-cycle run, 7 December 2026: `make ota-soak DEVICES=2 CYCLES=50 DROP_EVERY=5`, plain profile. Two devices were used because three QEMUs on this 2-core machine starve the guests; use three or more on a faster machine.
+
+| Measure | Value |
+| --- | --- |
+| Device-cycles (2 devices × 50 releases) | 100 |
+| Updated and confirmed | 98 (98.0%) |
+| Not counting the 2 simulator incidents | 98 of 98 (100%) |
+| Simulator incidents (crash loop after a restart, recovered by one power cycle) | 2: cycles 16 and 45, both on `SOAK-PLAIN-02` |
+| Devices left unusable | 0 |
+| Dropped downloads (every 5th cycle), all retried and confirmed | 10 cycles |
+| Publish to confirmed | mean 54 s, min 41 s, max 80 s |
+| Download (632 KB) | mean 36 s |
+| Restart, trial boot and self-test | mean 8 s |
+
+In both incidents the device was safe throughout: the bootloader went back to the previous firmware, and a power cycle brought it up on that firmware, after which the next release installed normally.
+
+The full results are in [results/soak-qemu-2-devices-50-cycles.csv](results/soak-qemu-2-devices-50-cycles.csv), with the summary in [results/soak-qemu-2-devices-50-cycles.md](results/soak-qemu-2-devices-50-cycles.md).
+
+An earlier run with the same settings stopped at cycle 48 on a bug in the test script (a half-written log line, now fixed). Its 96 device-cycles gave the same picture: 90 confirmed (93.8%), 7 simulator incidents (6 crash loops, 1 frozen network), and 89 of 89 without them.
+
+Still to do before KR4 is met on real devices: the same run on physical DevKit V1 boards over Wi-Fi, where the simulator incidents should not occur.
