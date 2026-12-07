@@ -134,7 +134,7 @@ Lessons for the real fleet:
 | Not counting the 2 simulator incidents | 98 of 98 (100%) |
 | Simulator incidents (crash loop after a restart, recovered by one power cycle) | 2: cycles 16 and 45, both on `SOAK-PLAIN-02` |
 | Devices left unusable | 0 |
-| Dropped downloads (every 5th cycle), all retried and confirmed | 10 cycles |
+| Downloads dropped at 50% (first download of every 5th cycle), all retried and confirmed | 10 |
 | Publish to confirmed | mean 54 s, min 41 s, max 80 s |
 | Download (632 KB) | mean 36 s |
 | Restart, trial boot and self-test | mean 8 s |
