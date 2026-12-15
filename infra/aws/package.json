@@ -1,0 +1,25 @@
+{
+  "name": "ota-platforms-aws",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AWS IoT OTA trial infrastructure (SEIII-746): firmware bucket, thing group, device policy, presigned-URL role",
+  "bin": {
+    "ota-aws": "bin/app.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test dist/test/*.test.js",
+    "synth": "tsc && cdk synth --quiet",
+    "diff": "tsc && cdk diff",
+    "deploy": "tsc && cdk deploy"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "aws-cdk": "2.1149.0",
+    "typescript": "5.7.2"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.278.0",
+    "constructs": "10.8.1"
+  }
+}

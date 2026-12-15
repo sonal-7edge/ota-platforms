@@ -1,0 +1,65 @@
+# Proves the pipeline runs from a clean clone on a machine nobody set up by
+# hand (SEIII-721): build the Docker image, build the firmware, and run the
+# update tests in QEMU. No cloud account or secret is used; the signing key
+# and test certificate are made fresh for each run and thrown away.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  infra:
+    name: AWS infrastructure (offline checks)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/aws/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Synthesize the CloudFormation template
+        run: npx cdk synth --quiet
+        env:
+          CDK_DEFAULT_ACCOUNT: "111111111111"
+
+  firmware:
+    name: Firmware and update tests (QEMU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Docker image
+        run: make image
+      - name: Make a throwaway signing key and test certificate
+        run: make keys local-cert
+      - name: Build (plain and Secure Boot)
+        run: |
+          make build
+          make build PROFILE=qemu-secure
+      - name: Provision a device and check it boots
+        run: make factory SERIAL=CI-0001
+      - name: Update, rollback and refusal test (plain)
+        run: make ota-test
+      - name: Update, rollback and unsigned-image test (Secure Boot)
+        run: make ota-test PROFILE=qemu-secure
+      - name: Staged rollout and fleet view test
+        run: make ota-rollout-test
+      - name: Keep the device logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-logs
+          path: |
+            devices/**/*.log
+            devices/**/fleet.*
+            factory/records/*.json
+          if-no-files-found: ignore

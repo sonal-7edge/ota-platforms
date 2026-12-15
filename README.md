@@ -19,10 +19,12 @@ Background and decisions are in the team documentation folder:
 | Secure Boot V2 and signed images, with unsigned and tampered images refused at the factory | Done |
 | End-to-end update test without a cloud account (`make ota-test`): update, rollback, no reinstall of a rolled-back version, unsigned release refused | Done |
 | Failure tests (`make ota-failure-test`): dropped downloads and power cuts at five moments of an install, no device left unusable | Done (simulated; real-board repeat pending) |
-| Soak test (`make ota-soak`): repeated update cycles on several devices, results CSV and summary | Script done; 50+ cycle run next |
-| Memfault (CNE-738): adapter, project key from the factory, release script | Builds and boots; needs a Memfault project to test against |
-| Mender (CNE-739) | Next |
-| AWS IoT Jobs and Device Shadow (CNE-740) | Later |
+| Soak test (`make ota-soak`): repeated update cycles on several devices, results CSV and summary | Done: 98 of 100 over 50 cycles in QEMU (real-board run pending) |
+| Staged rollout and fleet view on the local test server (`make ota-rollout-test`): cohorts, percentage, pause, fleet page | Done (simulated) |
+| CI (`.github/workflows/ci.yml`): builds and runs the update tests from a clean clone | Done |
+| Memfault (SEIII-738): adapter, project key from the factory, release script | Builds and boots; live test waiting on network access to Memfault |
+| Mender (SEIII-739) | Tried and set aside |
+| AWS IoT Jobs and Device Shadow (SEIII-740): infrastructure as code in `infra/aws`, release script `release/aws.sh` | Infrastructure checked offline, not deployed; firmware adapter next |
 
 ## Requirements
 
@@ -72,6 +74,21 @@ make ota-soak DEVICES=3 CYCLES=50  # repeated updates on several devices, with a
 
 Details and results: [docs/05-failure-and-soak-tests.md](docs/05-failure-and-soak-tests.md).
 
+### Staged rollout and fleet view
+
+```bash
+make ota-rollout-test                              # cohort, percentage and paused rollouts on two devices
+make release PLATFORM=local VERSION=1.0.1 COHORT=beta
+make rollout PERCENT=25                            # or TO=default, PAUSE=1, RESUME=1
+make fleet                                         # where every device stands
+```
+
+Details: [docs/07-staged-rollout-and-fleet-view.md](docs/07-staged-rollout-and-fleet-view.md).
+
+### AWS infrastructure
+
+The AWS resources for the AWS IoT trial are a CDK stack in [infra/aws](infra/aws/README.md), checked offline with `npm test`.
+
 ### With Memfault
 
 ```bash
@@ -111,10 +128,12 @@ What an adapter must implement, what the device reports and how each platform ma
 | `make build` | Builds the firmware for the chosen profile and platform |
 | `make factory SERIAL=<serial>` | Builds, then provisions a new simulated device in `devices/<serial>/` |
 | `make run SERIAL=<serial>` | Boots that device in QEMU; with `PLATFORM=local` the test server runs alongside |
-| `make release VERSION=<v>` | Builds that version and publishes it to the platform. `BAD=1` builds a firmware whose self-test always fails; `ROLLOUT` and `COHORT` control a Memfault rollout; `PUBLISH=0` only builds |
+| `make release VERSION=<v>` | Builds that version and publishes it to the platform. `BAD=1` builds a firmware whose self-test always fails; `ROLLOUT` and `COHORT` control the rollout (local and Memfault); `PUBLISH=0` only builds |
 | `make ota-test` | Builds what it needs and runs the end-to-end update test |
 | `make ota-failure-test` | Interrupted downloads and power cuts during an install, on one device |
 | `make ota-soak` | `DEVICES` devices, `CYCLES` releases; `BAD_EVERY` and `DROP_EVERY` mix in bad releases and dropped downloads. Results in `devices/soak-<profile>/` |
+| `make ota-rollout-test` | Cohort, percentage and paused rollouts on two devices, and the fleet view. Results in `devices/rollout-<profile>/` |
+| `make rollout` / `make cohort` / `make fleet` | Change the local test server's rollout (`PERCENT`, `TO`, `PAUSE=1`, `RESUME=1`), define a cohort (`NAME`, `SERIALS`), print the fleet view |
 | `make new-device SERIAL=<serial>` | Deletes a simulated device and its record, so the serial can be provisioned again |
 | `make clean` | Deletes the build output |
 
@@ -127,8 +146,10 @@ What an adapter must implement, what the device reports and how each platform ma
 | `firmware/esp32-ota/main/` | The app: boot sequence, self-test, status line, update loop |
 | `firmware/esp32-ota/components/ota_core/` | Shared update logic and the platform interface (`ota_platform.h`) |
 | `firmware/esp32-ota/platforms/<name>/` | One adapter per platform |
-| `factory/` | `provision.sh` (the simulated factory station), the test scripts (`ota_cycle_test.sh`, `ota_failure_test.sh`, `ota_soak_test.sh`, shared `lib_ota_test.sh`) and `factory_tools.py` |
-| `release/` | Release scripts per platform, the local test server, settings templates |
+| `factory/` | `provision.sh` (the simulated factory station), the test scripts (`ota_cycle_test.sh`, `ota_failure_test.sh`, `ota_soak_test.sh`, `ota_rollout_test.sh`, shared `lib_ota_test.sh`) and `factory_tools.py` |
+| `release/` | Release scripts per platform (`local.sh`, `memfault.sh`, `aws.sh`), the local test server and its rollout tool, settings templates |
+| `infra/aws/` | AWS CDK stack for the AWS IoT trial: firmware bucket, thing group, device policy, presigned-URL role |
+| `.github/workflows/` | CI: builds and runs the tests on every push |
 | `keys/` | Signing key, test certificate and platform settings (git-ignored; keep a backup of the signing key) |
 | `devices/`, `factory/records/`, `dist/` | Simulated devices, manufacturing records, local releases (all git-ignored) |
 | `docs/` | Setup notes and test results |

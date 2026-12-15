@@ -18,6 +18,14 @@ RUN python3 -m venv /opt/memfault-cli \
     && /opt/memfault-cli/bin/pip install --no-cache-dir "memfault-cli==${MEMFAULT_CLI_VERSION}" \
     && ln -s /opt/memfault-cli/bin/memfault /usr/local/bin/memfault
 
+# AWS CLI, for the AWS IoT trial (release/aws.sh, factory identity). Its own
+# Python environment for the same reason. Credentials come from a mounted
+# ~/.aws profile at run time, never from the image.
+ARG AWS_CLI_VERSION=1.45.0
+RUN python3 -m venv /opt/aws-cli \
+    && /opt/aws-cli/bin/pip install --no-cache-dir "awscli==${AWS_CLI_VERSION}" \
+    && ln -s /opt/aws-cli/bin/aws /usr/local/bin/aws
+
 # The component manager caches into $IDF_TOOLS_PATH/root_managed_components
 # (/opt/esp, owned by root). The Makefile runs as the host user, so make it
 # writable for any UID.

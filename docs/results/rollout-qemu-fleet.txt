@@ -1,0 +1,5 @@
+rollout: {"cohort": "default", "paused": false, "percent": 100, "version": "1.0.3"}
+cohorts: {"beta": ["ROLL-PLAIN-01"]}
+serial           version   last event      offer
+ROLL-PLAIN-01    1.0.3     none            1.0.3: offered (cohort default, bucket 73 < 100%)
+ROLL-PLAIN-02    1.0.3     updated         1.0.3: offered (cohort default, bucket 39 < 100%)

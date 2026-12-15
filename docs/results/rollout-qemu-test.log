@@ -1,0 +1,37 @@
+== Provision ROLL-PLAIN-01 and ROLL-PLAIN-02 with 1.0.0 (qemu)
+ok: both running 1.0.0 and listed in the fleet view
+
+== 1. Cohort: 1.0.1 to beta (ROLL-PLAIN-01 only), then to every device
+cohort beta: ROLL-PLAIN-01
+PASS: local test server now offers 1.0.1 (633024 bytes) to cohort beta, 100%
+ok: ROLL-PLAIN-01 confirmed 1.0.1
+ok: ROLL-PLAIN-02 not offered 1.0.1 for 45s (1.0.1: not offered (not in cohort beta))
+rollout: {"cohort": "default", "paused": false, "percent": 100, "version": "1.0.1"}
+ok: ROLL-PLAIN-02 confirmed 1.0.1
+
+== 2. Percentage: 1.0.2 to the first N% of every device, then 100%
+rollout buckets for 1.0.2: ROLL-PLAIN-01 87, ROLL-PLAIN-02 1
+PASS: local test server now offers 1.0.2 (633024 bytes) to cohort default, 2%
+ok: ROLL-PLAIN-02 confirmed 1.0.2
+ok: ROLL-PLAIN-01 not offered 1.0.2 for 45s (1.0.2: not offered (outside the first 2% (bucket 87)))
+rollout: {"cohort": "default", "paused": false, "percent": 100, "version": "1.0.2"}
+ok: ROLL-PLAIN-01 confirmed 1.0.2
+
+== 3. Pause: 1.0.3 to beta, paused, widened while paused, then resumed
+PASS: local test server now offers 1.0.3 (633024 bytes) to cohort beta, 100%
+ok: ROLL-PLAIN-01 confirmed 1.0.3
+rollout: {"cohort": "beta", "paused": true, "percent": 100, "version": "1.0.3"}
+rollout: {"cohort": "default", "paused": true, "percent": 100, "version": "1.0.3"}
+ok: ROLL-PLAIN-02 not offered 1.0.3 for 45s (1.0.3: not offered (rollout paused))
+rollout: {"cohort": "default", "paused": false, "percent": 100, "version": "1.0.3"}
+ok: ROLL-PLAIN-02 confirmed 1.0.3
+
+== 4. Fleet view
+rollout: {"cohort": "default", "paused": false, "percent": 100, "version": "1.0.3"}
+cohorts: {"beta": ["ROLL-PLAIN-01"]}
+serial           version   last event      offer
+ROLL-PLAIN-01    1.0.3     none            1.0.3: offered (cohort default, bucket 73 < 100%)
+ROLL-PLAIN-02    1.0.3     updated         1.0.3: offered (cohort default, bucket 39 < 100%)
+ok: fleet view lists both devices on 1.0.3 (saved in /home/claude/esp/repo-test/devices/rollout-qemu)
+
+PASS: cohort, percentage and paused rollouts, and the fleet view, on ROLL-PLAIN-01 and ROLL-PLAIN-02 (qemu)
