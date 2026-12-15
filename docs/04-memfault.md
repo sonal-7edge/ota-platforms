@@ -140,7 +140,17 @@ Two things to know:
 - After the rollback, 1.0.0 crashed on every software restart until QEMU was restarted. This is the simulator gap described in [05](05-failure-and-soak-tests.md) (timers are not reset by `esp_restart()` in QEMU), not a firmware or Memfault fault. It is also why 1.0.2 rolled back as a crash rather than through its forced self-test failure.
 - During those crashes Memfault's crash handler failed itself ("Re-entered core dump! Exception happened during core dump!"): it writes a log line from inside the watchdog interrupt and hits a lock, so no crash report was saved. The trigger was the simulator, but the same path would run on a real crash in that interrupt. Check on the real board.
 
-Still to check in the web app: the device list and versions, the rollback on the device timeline, and a percentage rollout and `--deactivate`.
+Checked in the web app afterwards: MF-0001 shows software version 1.0.3, cohort `default`, "On Target Version". The rollback trace did arrive ("Received trace event" in the device's processing log) but was not shown under Traces, because Memfault had no symbol file for the 1.0.0 factory firmware ("Symbol file missing", build ID `eacb9639c8b8`). Only release builds uploaded their symbols. The factory step now uploads the factory firmware's symbols too (step 5 of `factory/provision.sh`). For a device provisioned before that change, upload them once by hand:
+
+```bash
+make shell
+source keys/memfault.env
+memfault --email "$MEMFAULT_EMAIL" --password "$MEMFAULT_USER_API_KEY" \
+    --org "$MEMFAULT_ORG" --project "$MEMFAULT_PROJECT" \
+    upload-mcu-symbols build/qemu-memfault/esp32-ota.elf
+```
+
+Still to check: a percentage rollout and `--deactivate`.
 
 ## Troubleshooting
 
