@@ -11,6 +11,10 @@
 #   make ota-test                 end-to-end update, rollback (and signature) test, no cloud
 #   make ota-failure-test         interrupted downloads and power cuts during an install
 #   make ota-soak CYCLES=50       repeated update cycles on several devices, with a report
+#   make ota-rollout-test         staged rollout: cohort, percentage, pause, fleet view
+#   make rollout PERCENT=50       change the local test server's rollout (also PAUSE=1,
+#                                 RESUME=1, TO=<cohort>); make cohort NAME=beta SERIALS="..."
+#   make fleet                    print the local test server's fleet view
 #   make local-cert               create the local test server's certificate (once)
 #   make new-device SERIAL=...    delete a simulated device so it can be provisioned again
 #   make clean                    delete build output
@@ -63,12 +67,20 @@ LOCAL_KEY  := keys/local_ota_server.key
 TTY := $(shell [ -t 0 ] && echo -it)
 
 # Run as the host user so build files are not owned by root.
-DOCKER_RUN := docker run --rm $(TTY) \
+# AWS credentials: the host's ~/.aws, read-only, with the profile in AWS_PROFILE
+# (only if the folder exists). Nothing is copied into the image or the repo.
+AWS_PROFILE ?= default
+AWS_REGION  ?= ap-south-1
+AWS_MOUNT := $(if $(wildcard $(HOME)/.aws),-v "$(HOME)/.aws":/tmp/.aws:ro -e AWS_PROFILE=$(AWS_PROFILE) -e AWS_REGION=$(AWS_REGION))
+DOCKER_RUN := docker run --rm $(TTY) $(AWS_MOUNT) \
               -v "$(CURDIR)":/project -w /project \
               -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
               $(IMAGE)
+# The same, with the local test server's port published, so the fleet view
+# opens at https://localhost:8070/fleet on this machine.
+DOCKER_RUN_SERVER := $(subst docker run --rm,docker run --rm -p 8070:8070,$(DOCKER_RUN))
 
-.PHONY: image shell keys local-cert check-inputs build factory run release ota-test test-builds ota-failure-test ota-soak new-device clean
+.PHONY: image shell keys local-cert check-inputs build factory run release ota-test test-builds ota-failure-test ota-soak ota-rollout-test rollout cohort fleet new-device clean
 
 image:
 	docker build --build-arg IDF_VERSION=$(IDF_VERSION) -t $(IMAGE) docker
@@ -132,7 +144,7 @@ QEMU_CMD = idf.py $(call idf_args,$(BUILD_NAME),) qemu \
 run:
 	@test -f devices/$(SERIAL)/flash.bin || { echo "No device $(SERIAL). Run: make factory SERIAL=$(SERIAL)"; exit 1; }
 ifeq ($(PLATFORM),local)
-	$(DOCKER_RUN) bash -c 'python3 release/local_server.py 2>/tmp/server.log & $(QEMU_CMD)'
+	$(DOCKER_RUN_SERVER) bash -c 'python3 release/local_server.py 2>/tmp/server.log & $(QEMU_CMD)'
 else
 	$(DOCKER_RUN) $(QEMU_CMD)
 endif
@@ -197,6 +209,40 @@ ifneq ($(BAD_EVERY),0)
 	$(MAKE) release PLATFORM=local PUBLISH=0 VERSION=1.0.2 BAD=1
 endif
 	$(DOCKER_RUN) bash factory/ota_soak_test.sh $(PROFILE) $(DEVICES) $(CYCLES) $(BAD_EVERY) $(DROP_EVERY)
+
+# Staged rollout on the local test server (SEIII-744): two devices, a beta
+# cohort, a percentage rollout, a paused rollout and the fleet view.
+ota-rollout-test: test-builds
+	$(DOCKER_RUN) bash factory/ota_rollout_test.sh $(PROFILE)
+
+# Changes who the local test server offers the current release to.
+PERCENT ?=
+TO      ?=
+PAUSE   ?= 0
+RESUME  ?= 0
+rollout:
+	@test -n "$(PERCENT)$(TO)" -o "$(PAUSE)$(RESUME)" != 00 || { echo "Set PERCENT=, TO=<cohort>, PAUSE=1 or RESUME=1"; exit 1; }
+ifneq ($(TO),)
+	$(DOCKER_RUN) python3 release/local_rollout.py cohort $(TO)
+endif
+ifneq ($(PERCENT),)
+	$(DOCKER_RUN) python3 release/local_rollout.py percent $(PERCENT)
+endif
+ifeq ($(PAUSE),1)
+	$(DOCKER_RUN) python3 release/local_rollout.py pause
+endif
+ifeq ($(RESUME),1)
+	$(DOCKER_RUN) python3 release/local_rollout.py resume
+endif
+
+NAME    ?=
+SERIALS ?=
+cohort:
+	@test -n "$(NAME)" -a -n "$(SERIALS)" || { echo 'Set NAME and SERIALS, e.g. make cohort NAME=beta SERIALS="SIM-0001 SIM-0002"'; exit 1; }
+	$(DOCKER_RUN) python3 release/local_rollout.py set-cohort $(NAME) $(SERIALS)
+
+fleet:
+	$(DOCKER_RUN) python3 release/local_rollout.py show
 
 new-device:
 	rm -rf devices/$(SERIAL) factory/records/$(SERIAL).json
