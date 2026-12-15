@@ -91,3 +91,14 @@ The Mender and AWS columns are the expected mapping; each is confirmed or correc
 - Mender's MCU client has its own update module. Does it fit behind `check_update`, or does it need to drive the install itself?
 - AWS IoT Jobs expects the device to update the job status (`IN_PROGRESS`, `SUCCEEDED`, `FAILED`). Is that a fourth adapter call, or part of `report`?
 - How long should a device keep an unreported event if the platform is unreachable for days?
+
+## Sources
+
+Checked on 15 December 2026.
+
+- [ESP-IDF: ESP HTTPS OTA (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-reference/system/esp_https_ota.html): range downloads the platform URL must support.
+- [Memfault firmware SDK: ESP-IDF port `http_client.h`](https://github.com/memfault/memfault-firmware-sdk/blob/master/ports/esp_idf/memfault/include/memfault/esp_port/http_client.h): `memfault_esp_port_ota_get_release_url()`.
+- [Mender: Microcontroller (preview)](https://docs.mender.io/get-started/microcontroller-preview): Mender's MCU client, the planned mapping.
+- [AWS IoT Jobs](https://docs.aws.amazon.com/iot/latest/developerguide/jobs-what-is.html): AWS IoT Jobs, the planned mapping.
+- [AWS IoT: Devices and jobs](https://docs.aws.amazon.com/iot/latest/developerguide/jobs-devices.html): job status updates from the device.
+- [AWS IoT Device Shadow service](https://docs.aws.amazon.com/iot/latest/developerguide/iot-thing-shadows.html): the Device Shadow `reported` state.

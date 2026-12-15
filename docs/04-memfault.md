@@ -24,7 +24,7 @@ The hardware version and software type in `release/memfault.sh` must match what 
 
 ## Step 1. Create the Memfault project
 
-1. Sign up at https://app.memfault.com (the free plan covers up to 10 devices).
+1. Sign up at https://app.memfault.com. Memfault is now part of Nordic's nRF Cloud, and its free Developer plan covers up to 10 non-production devices (see Sources).
 2. Create a project for the ESP32 (platform: ESP-IDF).
 3. Copy the settings template and fill it in:
 
@@ -131,3 +131,14 @@ make release PLATFORM=memfault VERSION=1.0.2 BAD=1
 | `no Memfault project key in NVS` | The device was provisioned without `PLATFORM=memfault`; run `make new-device`, then provision again |
 | The device never offers the release | Hardware version or software type does not match; check the device page in Memfault |
 | `refused: 1.0.2 rolled back on this device before` | Expected after a bad release; publish a newer version |
+
+## Sources
+
+Checked on 15 December 2026.
+
+- [Memfault: Espressif ESP32 ESP-IDF Integration Guide](https://docs.memfault.com/docs/mcu/esp32-guide): project key, coredump partition and the ESP-IDF port.
+- [Memfault: Over-the-Air Updates (OTA)](https://docs.memfault.com/docs/platform/ota): releases, cohorts and staged rollouts.
+- [Memfault CLI: upload-ota-payload](https://docs.memfault.com/docs/ci/cli/upload-ota-payload): step 5, uploading the payload.
+- [Memfault CLI: upload-mcu-symbols](https://docs.memfault.com/docs/ci/cli/upload-mcu-symbols): step 5, uploading symbols.
+- [Memfault CLI: deploy-release](https://docs.memfault.com/docs/ci/cli/deploy-release): step 5, deploying to a cohort and `--deactivate`.
+- [nRF Cloud pricing](https://nrfcloud.nordicsemi.com/pricing/) (memfault.com/pricing redirects here): the free Developer plan, up to 10 non-production devices.

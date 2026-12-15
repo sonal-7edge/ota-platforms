@@ -146,3 +146,14 @@ The full results are in [results/soak-qemu-2-devices-50-cycles.csv](results/soak
 An earlier run with the same settings stopped at cycle 48 on a bug in the test script (a half-written log line, now fixed). Its 96 device-cycles gave the same picture: 90 confirmed (93.8%), 7 simulator incidents (6 crash loops, 1 frozen network), and 89 of 89 without them.
 
 Still to do before KR4 is met on real devices: the same run on physical DevKit V1 boards over Wi-Fi, where the simulator incidents should not occur.
+
+## Sources
+
+Checked on 15 December 2026.
+
+- [ESP-IDF: Over The Air Updates (OTA) (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-reference/system/ota.html): rollback, `esp_ota_get_last_invalid_partition()` and the two copies of `otadata`.
+- [ESP-IDF: App Image Format (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-reference/system/app_image_format.html): what `factory_tools.py restamp` changes and recomputes.
+- [ESP-IDF: Secure Boot v2 (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/security/secure-boot-v2.html): why restamped images are signed again in the secure profile.
+- [ESP-IDF source: `system_internal.c` (v6.0.3)](https://github.com/espressif/esp-idf/blob/v6.0.3/components/esp_system/port/soc/esp32/system_internal.c): the peripheral reset `esp_restart()` performs on ESP32.
+- [Espressif QEMU source: `hw/misc/esp32_dport.c`](https://github.com/espressif/qemu/blob/esp-develop/hw/misc/esp32_dport.c): the simulator does not act on those reset registers.
+- [Python: `ssl` module](https://docs.python.org/3/library/ssl.html): the per-connection TLS handshake fix in the test server.
