@@ -76,19 +76,18 @@ OTA_STATUS {"serial":"SIM-0001","version":"1.0.1","partition":"ota_1","state":"v
 
 ## How each platform maps to it
 
-| Function | Memfault (built) | Mender (planned) | AWS IoT (planned) |
+| Function | Memfault (built) | Mender (tried, set aside) | AWS IoT (planned) |
 | --- | --- | --- | --- |
 | Identity | Project key from NVS; device serial | Device key pair, accepted in Mender | X.509 certificate from the factory (approach A in doc 003) |
 | `self_test` | Ask for the latest release URL | Authenticate with the Mender server | MQTT connect with the certificate |
 | `report` | Trace events and data upload | Inventory and deployment status | Device Shadow `reported` state |
 | `check_update` | `memfault_esp_port_ota_get_release_url()` | Deployment poll (mender-mcu client) | IoT Job document with a pre-signed S3 URL |
 
-The Mender and AWS columns are the expected mapping; each is confirmed or corrected during its trial.
+The Mender column is the expected mapping only: Mender was tried and set aside in favour of Memfault (SEIII-739), so it was not built. The AWS column is confirmed or corrected during the AWS trial (SEIII-740).
 
 ## Questions to explore
 
 - Should the device report every check (simple, more traffic) or only when something changed?
-- Mender's MCU client has its own update module. Does it fit behind `check_update`, or does it need to drive the install itself?
 - AWS IoT Jobs expects the device to update the job status (`IN_PROGRESS`, `SUCCEEDED`, `FAILED`). Is that a fourth adapter call, or part of `report`?
 - How long should a device keep an unreported event if the platform is unreachable for days?
 
