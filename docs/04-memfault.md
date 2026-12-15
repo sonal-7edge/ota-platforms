@@ -1,6 +1,6 @@
 # 04 - Memfault
 
-How the Memfault trial (CNE-738) is set up: what the adapter does, how a device gets its project key, and how a release reaches the fleet.
+How the Memfault trial (SEIII-738) is set up: what the adapter does, how a device gets its project key, and how a release reaches the fleet.
 
 ## How it fits together
 
@@ -113,7 +113,7 @@ make release PLATFORM=memfault VERSION=1.0.2 BAD=1
 
 `BAD=1` builds a firmware whose self-test always fails. The device installs it, fails its trial boot and goes back to 1.0.1. It then sends an `ota_rollback` trace event with the reason, visible on the device's page in Memfault, and does not install 1.0.2 again. To move on, publish 1.0.3.
 
-## Things to record for the comparison (CNE-757)
+## Things to record for the comparison (SEIII-757)
 
 | Question | How to find out |
 | --- | --- |
@@ -122,6 +122,25 @@ make release PLATFORM=memfault VERSION=1.0.2 BAD=1
 | What Memfault shows for a rollback | The `ota_rollback` trace event and the device timeline |
 | Crash report quality | Add a deliberate crash in a test build and check the decoded backtrace |
 | Cost beyond 10 devices | Memfault pricing page, for 100, 1,000 and 10,000 devices |
+
+## Trial results, 15 December 2026
+
+Run on Sonal's machine with the `7edge` / `nrf-project` Memfault project, one device (`MF-0001`, plain profile, QEMU with real internet access).
+
+| Step | What happened |
+| --- | --- |
+| Provision and first boot | Self-test passed (`platform memfault ok`); the device sent its first data to Memfault |
+| Publish 1.0.1, 1.0.2 (`BAD=1`), 1.0.3 | Each release: image and symbols uploaded, deployed to `default` at 100%, no errors |
+| 1.0.1 | Never installed: 1.0.2 was deployed before the device's next check, and Memfault offers only the newest release |
+| Bad 1.0.2 | Downloaded and installed over 1.0.0, then rolled back to 1.0.0; the device reported `rolled_back` with the reason `new firmware did not confirm itself (crash or reset)` and uploaded it to Memfault (213 bytes) |
+| 1.0.3 | 710 KB downloaded in 34 s, verified, trial boot passed, confirmed, and the update reported to Memfault |
+
+Two things to know:
+
+- After the rollback, 1.0.0 crashed on every software restart until QEMU was restarted. This is the simulator gap described in [05](05-failure-and-soak-tests.md) (timers are not reset by `esp_restart()` in QEMU), not a firmware or Memfault fault. It is also why 1.0.2 rolled back as a crash rather than through its forced self-test failure.
+- During those crashes Memfault's crash handler failed itself ("Re-entered core dump! Exception happened during core dump!"): it writes a log line from inside the watchdog interrupt and hits a lock, so no crash report was saved. The trigger was the simulator, but the same path would run on a real crash in that interrupt. Check on the real board.
+
+Still to check in the web app: the device list and versions, the rollback on the device timeline, and a percentage rollout and `--deactivate`.
 
 ## Troubleshooting
 
