@@ -145,6 +145,24 @@ The full results are in [results/soak-qemu-2-devices-50-cycles.csv](results/soak
 
 An earlier run with the same settings stopped at cycle 48 on a bug in the test script (a half-written log line, now fixed). Its 96 device-cycles gave the same picture: 90 confirmed (93.8%), 7 simulator incidents (6 crash loops, 1 frozen network), and 89 of 89 without them.
 
+### Rollback time and rollbacks in the fleet view
+
+Run on 15 December 2026: `make ota-soak DEVICES=2 CYCLES=12 BAD_EVERY=3`, plain profile. Every 3rd release was a bad one whose self-test always fails, so each device had to install it, fail its trial boot and go back.
+
+| Measure | Value |
+| --- | --- |
+| Device-cycles (2 devices × 12 releases) | 24 |
+| Succeeded | 23 (95.8%); 22 of 22 (100%) not counting 1 simulator incident |
+| Bad releases rolled back as expected | 8 of 8 |
+| Rollbacks shown in the fleet view (device event history) | 8 of 8 |
+| Rollback time (bad release staged to back on the old firmware) | mean 15.6 s, min 11.4 s, max 18.7 s |
+| Install to confirmed for good releases | mean 9.0 s |
+| Image size | 633,024 bytes |
+
+A rollback takes longer than a confirmed update (15.6 s against 9.0 s) because the device boots twice: once into the bad firmware, which fails its self-test, and once back into the old one. The simulator incident was the known QEMU crash loop after a software restart (cycle 5, device 02), recovered by one power cycle.
+
+Results: [results/soak-qemu-2-devices-12-cycles-bad-every-3.csv](results/soak-qemu-2-devices-12-cycles-bad-every-3.csv) and [.md](results/soak-qemu-2-devices-12-cycles-bad-every-3.md).
+
 Still to do before KR4 is met on real devices: the same run on physical DevKit V1 boards over Wi-Fi, where the simulator incidents should not occur.
 
 ## Sources
