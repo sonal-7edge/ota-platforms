@@ -53,3 +53,13 @@ It proves the device side: the slot switching, the trial boot, the rollback on a
 It does not test a platform: how releases are targeted, rolled out in stages, or stopped. That is what the Memfault, Mender and AWS trials are for.
 
 Dropped downloads, power cuts and repeated cycles on several devices are covered by the next tests: [05 - Failure and soak tests](05-failure-and-soak-tests.md).
+
+## Sources
+
+Checked on 15 December 2026.
+
+- [ESP-IDF: Over The Air Updates (OTA) (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-reference/system/ota.html): the trial boot, confirm and rollback the checks rely on.
+- [ESP-IDF: ESP HTTPS OTA (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-reference/system/esp_https_ota.html): downloading the image in ranges.
+- [RFC 9110: HTTP Semantics, section 14 Range Requests](https://www.rfc-editor.org/rfc/rfc9110#name-range-requests): HTTP Range requests served by the test server.
+- [Python: `http.server` module](https://docs.python.org/3/library/http.server.html): the base of `release/local_server.py`.
+- [Python: `ssl` module](https://docs.python.org/3/library/ssl.html): the test server's TLS.

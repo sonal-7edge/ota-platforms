@@ -139,4 +139,15 @@ I (...) ota_app: heartbeat serial=SIM-0001 version=1.0.0 uptime_s=3 free_heap=..
 1. **Secure Boot V2 and signed images:** see [02 - Secure Boot V2 and signed images](02-secure-boot.md).
 2. **The whole update cycle without an account:** see [03 - End-to-end update test](03-update-test.md).
 3. **Memfault:** see [04 - Memfault](04-memfault.md).
-4. **Mender, then AWS IoT** (identity approach A, OTA through AWS IoT Jobs).
+4. **AWS IoT** (identity approach A, OTA through AWS IoT Jobs).
+
+## Sources
+
+Checked on 15 December 2026.
+
+- [ESP-IDF: IDF Docker Image (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-guides/tools/idf-docker-image.html): the `espressif/idf` image used in step 1.
+- [ESP-IDF: QEMU Emulator (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-guides/tools/qemu.html): running a device from its own flash and eFuse files.
+- [ESP-IDF: Partition Tables (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-guides/partition-tables.html): the partition table and its offsets.
+- [ESP-IDF: NVS Partition Generator Utility (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-reference/storage/nvs_partition_gen.html): building the identity NVS image in step 3.
+- [ESP Component Registry: espressif/ethernet_init](https://components.espressif.com/components/espressif/ethernet_init): the Ethernet component the QEMU build downloads.
+- [ESP-IDF: Over The Air Updates (OTA) (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-reference/system/ota.html): app rollback, and why a factory image boots as `valid`.

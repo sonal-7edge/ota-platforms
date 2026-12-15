@@ -76,18 +76,28 @@ OTA_STATUS {"serial":"SIM-0001","version":"1.0.1","partition":"ota_1","state":"v
 
 ## How each platform maps to it
 
-| Function | Memfault (built) | Mender (planned) | AWS IoT (planned) |
+| Function | Memfault (built) | Mender (tried, set aside) | AWS IoT (planned) |
 | --- | --- | --- | --- |
 | Identity | Project key from NVS; device serial | Device key pair, accepted in Mender | X.509 certificate from the factory (approach A in doc 003) |
 | `self_test` | Ask for the latest release URL | Authenticate with the Mender server | MQTT connect with the certificate |
 | `report` | Trace events and data upload | Inventory and deployment status | Device Shadow `reported` state |
 | `check_update` | `memfault_esp_port_ota_get_release_url()` | Deployment poll (mender-mcu client) | IoT Job document with a pre-signed S3 URL |
 
-The Mender and AWS columns are the expected mapping; each is confirmed or corrected during its trial.
+The Mender column is the expected mapping only: Mender was tried and set aside in favour of Memfault (SEIII-739), so it was not built. The AWS column is confirmed or corrected during the AWS trial (SEIII-740).
 
 ## Questions to explore
 
 - Should the device report every check (simple, more traffic) or only when something changed?
-- Mender's MCU client has its own update module. Does it fit behind `check_update`, or does it need to drive the install itself?
 - AWS IoT Jobs expects the device to update the job status (`IN_PROGRESS`, `SUCCEEDED`, `FAILED`). Is that a fourth adapter call, or part of `report`?
 - How long should a device keep an unreported event if the platform is unreachable for days?
+
+## Sources
+
+Checked on 15 December 2026.
+
+- [ESP-IDF: ESP HTTPS OTA (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-reference/system/esp_https_ota.html): range downloads the platform URL must support.
+- [Memfault firmware SDK: ESP-IDF port `http_client.h`](https://github.com/memfault/memfault-firmware-sdk/blob/master/ports/esp_idf/memfault/include/memfault/esp_port/http_client.h): `memfault_esp_port_ota_get_release_url()`.
+- [Mender: Microcontroller (preview)](https://docs.mender.io/get-started/microcontroller-preview): Mender's MCU client, the planned mapping.
+- [AWS IoT Jobs](https://docs.aws.amazon.com/iot/latest/developerguide/jobs-what-is.html): AWS IoT Jobs, the planned mapping.
+- [AWS IoT: Devices and jobs](https://docs.aws.amazon.com/iot/latest/developerguide/jobs-devices.html): job status updates from the device.
+- [AWS IoT Device Shadow service](https://docs.aws.amazon.com/iot/latest/developerguide/iot-thing-shadows.html): the Device Shadow `reported` state.

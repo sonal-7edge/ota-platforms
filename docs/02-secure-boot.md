@@ -129,3 +129,11 @@ Secure Boot is permanent on a real chip: once the digest is burned, the board on
 ## What comes next
 
 An OTA update signed with this key, and an unsigned one refused at install: `make ota-test PROFILE=qemu-secure` ([03 - End-to-end update test](03-update-test.md)).
+
+## Sources
+
+Checked on 15 December 2026.
+
+- [ESP-IDF: Secure Boot v2 (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/security/secure-boot-v2.html): RSA-3072 keys, the digest in eFuse BLK2, chip revision v3.0, JTAG disabled on first boot.
+- [esptool: espsecure](https://docs.espressif.com/projects/esptool/en/latest/esp32/espsecure/index.html): signing images, including signing through an HSM.
+- [ESP-IDF: App Image Format (v6.0.3)](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/api-reference/system/app_image_format.html): the checksum and appended SHA-256 that the tampered-image test recomputes.
