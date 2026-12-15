@@ -143,7 +143,24 @@ rm -f "$DEVICE/identity.csv" "$DEVICE/nvs.bin"
 
 step "5. Register in the fleet"
 case "$PLATFORM" in
-    memfault) echo "Memfault creates the device the first time it reports with this serial (checked in step 6)" ;;
+    memfault)
+        echo "Memfault creates the device the first time it reports with this serial (checked in step 6)"
+        # Memfault can only process what a firmware reports (traces, crashes) once
+        # it has that firmware's symbol file. Releases upload theirs; the factory
+        # image's must be uploaded too, or a rollback to it is reported but never
+        # shown. Uploading the same file again is harmless.
+        if [[ -n "${MEMFAULT_EMAIL:-}" && -n "${MEMFAULT_USER_API_KEY:-}" && -n "${MEMFAULT_ORG:-}" && -n "${MEMFAULT_PROJECT:-}" ]]; then
+            if memfault --email "$MEMFAULT_EMAIL" --password "$MEMFAULT_USER_API_KEY" \
+                        --org "$MEMFAULT_ORG" --project "$MEMFAULT_PROJECT" \
+                        upload-mcu-symbols "$BUILD/esp32-ota.elf" >/dev/null; then
+                echo "factory firmware symbols uploaded to Memfault"
+            else
+                echo "WARN: could not upload the factory firmware symbols; run the command in docs/04-memfault.md"
+            fi
+        else
+            echo "WARN: MEMFAULT_EMAIL / MEMFAULT_USER_API_KEY not set, factory firmware symbols not uploaded"
+        fi
+        ;;
     local)    echo "SKIP: the local test server serves every device, nothing to register" ;;
     *)        echo "SKIP: no platform; use PLATFORM=memfault (AWS IoT comes later)" ;;
 esac
