@@ -144,7 +144,9 @@ Checked in the web app afterwards: MF-0001 shows software version 1.0.3, cohort 
 
 ```bash
 make shell
-memfault --email "$EMAIL" --password "$USER_API_KEY" --org 7edge --project nrf-project \
+source keys/memfault.env
+memfault --email "$MEMFAULT_EMAIL" --password "$MEMFAULT_USER_API_KEY" \
+    --org "$MEMFAULT_ORG" --project "$MEMFAULT_PROJECT" \
     upload-mcu-symbols build/qemu-memfault/esp32-ota.elf
 ```
 
