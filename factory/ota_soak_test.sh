@@ -177,13 +177,22 @@ done
 
 step "Summary"
 status=0
-python3 - "$CSV" "$OUT/summary.md" "$PROFILE" "$DEVICES" "$CYCLES" "$POWER_CYCLES" <<'PY' || status=$?
-import csv, statistics, sys
-path, out, profile, devices, cycles, power_cycles = sys.argv[1:]
+# Give the devices time to report their last event to the fleet view.
+sleep 25
+cp "$REPO/dist/local/fleet.json" "$OUT/fleet.json" 2>/dev/null || echo '{}' > "$OUT/fleet.json"
+python3 - "$CSV" "$OUT/summary.md" "$PROFILE" "$DEVICES" "$CYCLES" "$POWER_CYCLES" "$OUT/fleet.json" <<'PY' || status=$?
+import csv, json, statistics, sys
+path, out, profile, devices, cycles, power_cycles, fleet_path = sys.argv[1:]
 rows = list(csv.DictReader(open(path)))
+fleet = json.load(open(fleet_path))
+# Every expected rollback must appear in that device's event history in the fleet view.
+def in_fleet(r):
+    return any(e['last_event'] == 'rolled_back' and e['event_to'] == r['to']
+               for e in fleet.get(r['device'], {}).get('events', []))
 ok = [r for r in rows if r['result'] in ('updated', 'rolled_back')]
 good = [r for r in rows if r['result'] == 'updated']
 back = [r for r in rows if r['result'] == 'rolled_back']
+back_shown = sum(1 for r in back if in_fleet(r))
 rate = 100.0 * len(ok) / len(rows) if rows else 0.0
 # The same, leaving out device-cycles where QEMU itself failed (see the script).
 adj = [r for r in rows if '[simulator]' not in r['note']]
@@ -203,6 +212,7 @@ lines = [
     f'| Succeeded | {len(ok)} ({rate:.1f}%) |',
     f'| Updated and confirmed | {len(good)} |',
     f'| Bad releases rolled back as expected | {len(back)} |',
+    f'| Rollbacks shown in the fleet view (device event history) | {back_shown} of {len(back)} |',
     f'| Failed or timed out | {len(rows) - len(ok)} |',
     f'| Power cycles needed (simulator incidents) | {power_cycles} |',
     f'| Succeeded, not counting device-cycles hit by a simulator incident | {adj_ok} of {len(adj)} ({adj_rate:.1f}%) |',
@@ -220,7 +230,7 @@ if failed:
     lines += [f"| {r['cycle']} | {r['device']} | {r['result']} | {r['note']} |" for r in failed]
 open(out, 'w').write('\n'.join(lines) + '\n')
 print('\n'.join(lines))
-sys.exit(0 if adj_rate >= 95.0 else 1)
+sys.exit(0 if adj_rate >= 95.0 and back_shown == len(back) else 1)
 PY
 
 # Every device must still be running and healthy at the end.
@@ -229,4 +239,4 @@ for s in "${SERIALS[@]}"; do
 done
 echo
 echo "Results: $CSV"
-(( status == 0 )) && echo "PASS: at least 95% of device-cycles succeeded, not counting simulator incidents (see summary.md for both rates)" || fail "success rate below 95%"
+(( status == 0 )) && echo "PASS: at least 95% of device-cycles succeeded, not counting simulator incidents (see summary.md for both rates)" || fail "success rate below 95%, or a rollback missing from the fleet view (see summary.md)"

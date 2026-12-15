@@ -38,10 +38,12 @@ def show():
     print(f'rollout: {json.dumps(read_json(ROLLOUT, None), sort_keys=True)}')
     print(f'cohorts: {json.dumps(read_json(COHORTS, {}), sort_keys=True)}')
     fleet = read_json(FLEET, {})
-    print(f'{"serial":<16} {"version":<9} {"last event":<15} offer')
+    print(f'{"serial":<16} {"version":<9} {"last update event":<36} offer')
     for serial in sorted(fleet):
         d = fleet[serial]
-        print(f'{serial:<16} {d.get("version", ""):<9} {d.get("last_event", ""):<15} {d.get("offer", "")}')
+        ev = (d.get('events') or [None])[-1]
+        last = f"{ev['last_event']} {ev['event_from']}->{ev['event_to']}" if ev else 'none'
+        print(f'{serial:<16} {d.get("version", ""):<9} {last:<36} {d.get("offer", "")}')
 
 
 def main(argv):

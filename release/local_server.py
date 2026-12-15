@@ -26,7 +26,8 @@ released. Requests without a serial (older firmware, scripts) get latest.txt
 as before. See release/local_rollout.py to change the rollout.
 
 Fleet view: devices POST their status as JSON to /status after every check.
-The server keeps the latest one per device in dist/local/fleet.json and shows
+The server keeps the latest one per device, plus its last 20 update events
+(updated, rolled back, install failed), in dist/local/fleet.json and shows
 them at https://<host>:8070/fleet (HTML) and /fleet.json.
 
 Usage: python3 release/local_server.py [port]   (default 8070)
@@ -94,11 +95,25 @@ def offer_decision(serial, latest):
     return True, f'cohort {cohort}, bucket {bucket} < {percent}%'
 
 
+EVENTS_KEPT = 20  # update events kept per device in the fleet view
+
+
 def fleet_update(serial, **fields):
+    """Merges fields into a device's fleet entry. A reported update event
+    (updated, rolled_back, install_failed) is also added to the device's event
+    history, so it stays visible after the device clears it and reports none."""
     with FLEET_LOCK:
         fleet = read_json(FLEET, {})
         entry = fleet.get(serial, {'serial': serial})
         entry.update(fields)
+        event = fields.get('last_event')
+        if event and event != 'none':
+            item = {k: fields.get(k, '') for k in ('last_event', 'event_from', 'event_to', 'event_reason')}
+            history = entry.get('events', [])
+            # A device repeats an event until the server accepts it; keep it once.
+            if not history or {k: history[-1].get(k) for k in item} != item:
+                history.append({'at': time.strftime('%Y-%m-%d %H:%M:%S'), **item})
+            entry['events'] = history[-EVENTS_KEPT:]
         fleet[serial] = entry
         write_json(FLEET, fleet)
 
@@ -107,13 +122,16 @@ def fleet_page():
     fleet = read_json(FLEET, {})
     rollout = read_json(ROLLOUT, {})
     now = time.time()
-    cols = ('serial', 'version', 'partition', 'state', 'last_event', 'event_reason', 'offered', 'seen')
+    cols = ('serial', 'version', 'partition', 'state', 'last update event', 'offered', 'seen')
     rows = []
     for serial in sorted(fleet):
         d = dict(fleet[serial])
         seen = d.get('last_seen')
         d['seen'] = f'{now - seen:.0f} s ago' if seen else 'never'
         d['offered'] = d.get('offer', '')
+        ev = (d.get('events') or [None])[-1]
+        d['last update event'] = (f"{ev['at']}: {ev['last_event']} {ev['event_from']} -> {ev['event_to']}"
+                                  + (f" ({ev['event_reason']})" if ev['event_reason'] else '')) if ev else 'none'
         rows.append('<tr>' + ''.join(f'<td>{html.escape(str(d.get(c, "")))}</td>' for c in cols) + '</tr>')
     summary = html.escape(json.dumps(rollout)) if rollout else 'no rollout rules'
     head = ''.join(f'<th>{c}</th>' for c in cols)

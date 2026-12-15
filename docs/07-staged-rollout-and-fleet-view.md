@@ -22,6 +22,8 @@ A device that already installed the release keeps it; pausing does not roll anyo
 
 After every check the device also POSTs its status to `/status`. The server keeps the latest one per device in `dist/local/fleet.json`, together with the last offer decision, and shows them at `https://localhost:8070/fleet` (refreshes every 5 seconds) and `/fleet.json`.
 
+A device reports an update event (`updated`, `rolled_back`, `install_failed`) until the server accepts it, then clears it. So the server also keeps each device's last 20 events in an `events` list, and the fleet page shows the newest one with its time and reason, for example `rolled_back 1.1.2 -> 1.1.3 (self-test failed: forced failure (test build))`. A rollback therefore stays visible after the device has moved on. The soak test checks that every rollback it caused appears there (`make ota-soak BAD_EVERY=3`).
+
 ## Commands
 
 ```bash
